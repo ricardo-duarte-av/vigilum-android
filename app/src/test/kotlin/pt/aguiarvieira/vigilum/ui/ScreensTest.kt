@@ -27,7 +27,7 @@ import pt.aguiarvieira.vigilum.ui.articles.ArticlesContent
 import pt.aguiarvieira.vigilum.ui.articles.ArticlesUiState
 import pt.aguiarvieira.vigilum.ui.sources.SourcesContent
 import pt.aguiarvieira.vigilum.ui.sources.SourcesUiState
-import pt.aguiarvieira.vigilum.ui.theme.ThemeMode
+import pt.aguiarvieira.vigilum.data.ThemeMode
 import pt.aguiarvieira.vigilum.ui.theme.VigilumTheme
 
 @RunWith(RobolectricTestRunner::class)
