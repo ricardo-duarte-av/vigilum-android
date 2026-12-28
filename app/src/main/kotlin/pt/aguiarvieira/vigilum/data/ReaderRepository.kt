@@ -32,9 +32,11 @@ sealed interface Source {
     @Serializable data class Feed(val feedId: Long, val name: String) : Source
 }
 
-data class FeedItem(val subscription: SubscriptionEntity, val unread: Int)
+/** [latest]: the feed's newest article, shown on its card. */
+data class FeedItem(val subscription: SubscriptionEntity, val unread: Int, val latest: EntryListItem? = null)
 data class FolderItem(val folder: FolderEntity, val feeds: List<FeedItem>) {
     val unread: Int get() = feeds.sumOf { it.unread }
+    val latest: EntryListItem? get() = feeds.mapNotNull { it.latest }.maxByOrNull { it.publishedAt }
 }
 
 /** The sources screen: totals, folders with their feeds, and feeds in no folder. */
@@ -43,6 +45,8 @@ data class SourcesOverview(
     val starred: Int,
     val folders: List<FolderItem>,
     val unfiled: List<FeedItem>,
+    val latest: EntryListItem? = null,
+    val latestStarred: EntryListItem? = null,
 ) {
     val isEmpty: Boolean get() = folders.isEmpty() && unfiled.isEmpty()
 }
@@ -69,18 +73,23 @@ class ReaderRepository(
 
     val overview: Flow<SourcesOverview> = db.flatMapLatest { db ->
         if (db == null) return@flatMapLatest flowOf(SourcesOverview(0, 0, emptyList(), emptyList()))
+        val totals = combine(db.entries().unreadTotal(), db.entries().starredTotal(), db.entries().latestStarred()) { u, s, ls ->
+            Triple(u, s, ls)
+        }
         combine(
-            db.feeds().folders(), db.feeds().subscriptions(), db.entries().unreadByFeed(),
-            db.entries().unreadTotal(), db.entries().starredTotal(),
-        ) { folders, subs, counts, unread, starred ->
+            db.feeds().folders(), db.feeds().subscriptions(), db.entries().unreadByFeed(), db.entries().latestByFeed(), totals,
+        ) { folders, subs, counts, latest, (unread, starred, latestStarred) ->
             val byFeed = counts.associate { it.feedId to it.unread }
-            val items = subs.map { FeedItem(it, byFeed[it.feedId] ?: 0) }
+            val latestByFeed = latest.associateBy { it.feedId }
+            val items = subs.map { FeedItem(it, byFeed[it.feedId] ?: 0, latestByFeed[it.feedId]) }
             val folderIds = folders.map { it.id }.toSet()
             SourcesOverview(
                 unread = unread,
                 starred = starred,
                 folders = folders.map { f -> FolderItem(f, items.filter { it.subscription.folderId == f.id }) },
                 unfiled = items.filter { it.subscription.folderId == null || it.subscription.folderId !in folderIds },
+                latest = latest.maxByOrNull { it.publishedAt },
+                latestStarred = latestStarred,
             )
         }
     }

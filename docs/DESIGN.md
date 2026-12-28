@@ -91,6 +91,14 @@ Three levels: **Sources** (All, Starred, folders, feeds, with unread counts) →
 Navigation 3 keeps one back stack; list-detail scenes decide how many
 entries are shown at once, so rotating or unfolding keeps the user's place.
 
+### Sources
+
+- A list of cards: All articles, Starred, each folder (collapsible) and
+  feed. Each shows its unread count and its newest article (for Starred,
+  the latest starred) with a thumbnail, colored like article cards from
+  that article's image or icon. Sources with unread articles stand out;
+  empty ones are quieter.
+
 ### Article list
 
 - **List**, **card** or **gallery** layout (as on the web), thumbnails from
@@ -127,9 +135,10 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
 - **Media.** The server proxies audio and video (`/media/…`). Audio, in the
   article or as an enclosure, plays in the app: a Media3 session service
   (background playback, media notification, lock screen) streaming through
-  the guarded client, so only from the Vigilum server. Proxied video opens
-  from the server in the browser; YouTube/Vimeo embeds open on their site
-  when tapped. Tracking pixels and non-proxied images are dropped.
+  the guarded client, so only from the Vigilum server. Video plays in the
+  article through the same session (a Media3 `PlayerView` on the session's
+  controller, with a full-screen dialog), and pauses when its card leaves
+  the screen. YouTube/Vimeo embeds open on their site when tapped. Tracking pixels and non-proxied images are dropped.
 
 ### Feeds
 

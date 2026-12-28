@@ -13,7 +13,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Something to play. [url] is a full URL on the Vigilum server. */
+/** Something to play (audio or video). [url] is a full URL on the Vigilum server. */
 data class AudioItem(val url: String, val title: String, val artist: String, val artwork: String?)
 
 /** What is playing; [url] null when nothing is loaded. */
@@ -90,6 +90,9 @@ class AudioPlayer(private val context: Context) {
     fun seekTo(ms: Long) = withController { it.seekTo(ms) }
     fun seekBack() = withController { it.seekBack() }
     fun seekForward() = withController { it.seekForward() }
+
+    /** The connected player, for showing video; null until connected. */
+    val player: Player? get() = controller
 
     /** The position now, for a progress bar (0 when not connected). */
     fun position(): Long = controller?.currentPosition ?: 0

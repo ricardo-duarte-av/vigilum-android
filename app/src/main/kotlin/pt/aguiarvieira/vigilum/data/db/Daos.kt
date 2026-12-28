@@ -66,6 +66,20 @@ interface EntryDao {
     @Query("SELECT feedId, COUNT(*) AS unread FROM entries WHERE read = 0 GROUP BY feedId")
     fun unreadByFeed(): Flow<List<UnreadCount>>
 
+    /** Each feed's newest article (SQLite takes the other columns from the MAX row). */
+    @Query(
+        """SELECT id, feedId, feedTitle, url, title, summary, image, icon, MAX(publishedAt) AS publishedAt, read, starred
+           FROM entries GROUP BY feedId""",
+    )
+    fun latestByFeed(): Flow<List<EntryListItem>>
+
+    /** The most recently starred article. */
+    @Query(
+        """SELECT id, feedId, feedTitle, url, title, summary, image, icon, publishedAt, read, starred FROM entries
+           WHERE starred = 1 ORDER BY starredAt DESC, id DESC LIMIT 1""",
+    )
+    fun latestStarred(): Flow<EntryListItem?>
+
     @Query("SELECT COUNT(*) FROM entries WHERE read = 0") fun unreadTotal(): Flow<Int>
     @Query("SELECT COUNT(*) FROM entries WHERE starred = 1") fun starredTotal(): Flow<Int>
 

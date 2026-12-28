@@ -1,23 +1,28 @@
 package pt.aguiarvieira.vigilum.ui.sources
 
 import android.net.Uri
+import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -32,11 +37,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,11 +53,16 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pt.aguiarvieira.vigilum.R
 import pt.aguiarvieira.vigilum.account.Account
+import coil3.compose.AsyncImage
 import pt.aguiarvieira.vigilum.data.FeedItem
 import pt.aguiarvieira.vigilum.data.Source
+import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.data.sync.SyncStatus
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
+import pt.aguiarvieira.vigilum.ui.common.rememberArticleScheme
+import pt.aguiarvieira.vigilum.ui.images.ImageWidth
+import pt.aguiarvieira.vigilum.ui.images.imageUrl
 
 @Composable
 fun SourcesScreen(
@@ -100,23 +114,32 @@ fun SourcesContent(
                         EmptyState(stringResource(R.string.no_feeds_title), stringResource(R.string.no_feeds_text, host))
                     }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     item { StatusBanner(state.status) }
-                    item {
-                        SourceRow(
+                    item(key = "all") {
+                        SourceCard(
+                            account = account,
                             icon = { Icon(painterResource(R.drawable.ic_inbox), null) },
                             title = stringResource(R.string.all_articles),
                             count = overview.unread,
+                            latest = overview.latest,
                             selected = selected == Source.All,
+                            prominent = true,
                             onClick = { onOpen(Source.All) },
                         )
                     }
-                    item {
-                        SourceRow(
+                    item(key = "starred") {
+                        SourceCard(
+                            account = account,
                             icon = { Icon(painterResource(R.drawable.ic_star), null) },
                             title = stringResource(R.string.starred),
                             count = overview.starred,
                             countIsUnread = false,
+                            latest = overview.latestStarred,
                             selected = selected == Source.Starred,
                             onClick = { onOpen(Source.Starred) },
                         )
@@ -124,25 +147,37 @@ fun SourcesContent(
                     for (folder in overview.folders) {
                         val open = folder.folder.id !in state.collapsed
                         item(key = "folder-${folder.folder.id}") {
-                            FolderRow(
-                                name = folder.folder.name,
+                            SourceCard(
+                                account = account,
+                                icon = { Icon(painterResource(R.drawable.ic_folder), null) },
+                                title = folder.folder.name,
                                 count = folder.unread,
-                                expanded = open,
+                                latest = folder.latest,
                                 selected = (selected as? Source.Folder)?.id == folder.folder.id,
                                 onClick = { onOpen(Source.Folder(folder.folder.id, folder.folder.name)) },
-                                onToggle = { onToggleFolder(folder.folder.id) },
+                                trailing = {
+                                    IconButton(onClick = { onToggleFolder(folder.folder.id) }) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_expand_more),
+                                            contentDescription = stringResource(
+                                                if (open) R.string.collapse_folder else R.string.expand_folder, folder.folder.name,
+                                            ),
+                                            modifier = Modifier.rotate(if (open) 180f else 0f),
+                                        )
+                                    }
+                                },
                             )
                         }
                         if (open) feeds(account, folder.feeds, selected, onOpen, indent = true)
                     }
                     if (overview.unfiled.isNotEmpty()) {
                         if (overview.folders.isNotEmpty()) {
-                            item {
+                            item(key = "unfiled") {
                                 Text(
                                     stringResource(R.string.unfiled_feeds),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                                    modifier = Modifier.padding(start = 4.dp, top = 12.dp),
                                 )
                             }
                         }
@@ -163,98 +198,125 @@ private fun LazyListScope.feeds(
 ) {
     items(feeds, key = { "feed-${it.subscription.id}" }) { f ->
         val sub = f.subscription
-        SourceRow(
+        SourceCard(
+            account = account,
             icon = { FeedIcon(account, sub.icon, sub.title) },
             title = sub.title,
-            supporting = if (sub.errorCount >= 3 && sub.lastError.isNotEmpty()) {
+            warning = if (sub.errorCount >= 3 && sub.lastError.isNotEmpty()) {
                 stringResource(R.string.feed_failing, sub.lastError)
             } else {
                 null
             },
             count = f.unread,
+            latest = f.latest,
+            fallbackIcon = sub.icon,
             selected = (selected as? Source.Feed)?.feedId == sub.feedId,
-            indent = indent,
+            modifier = if (indent) Modifier.padding(start = 20.dp) else Modifier,
             onClick = { onOpen(Source.Feed(sub.feedId, sub.title)) },
         )
     }
 }
 
+/**
+ * A source as a card: its name and unread count, and its newest article
+ * with the article's colors (from its image, else the site icon).
+ */
 @Composable
-private fun SourceRow(
+private fun SourceCard(
+    account: Account,
     icon: @Composable () -> Unit,
     title: String,
     count: Int,
+    latest: EntryListItem?,
     selected: Boolean,
     onClick: () -> Unit,
-    supporting: String? = null,
+    modifier: Modifier = Modifier,
+    warning: String? = null,
     countIsUnread: Boolean = true,
-    indent: Boolean = false,
+    prominent: Boolean = false,
+    fallbackIcon: String = "",
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val res = LocalResources.current
-    ListItem(
-        leadingContent = icon,
-        headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = supporting?.let {
-            { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.error) }
-        },
-        trailingContent = if (count > 0) {
-            {
-                Text(
-                    count.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (countIsUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics {
-                        if (countIsUnread) contentDescription = res.getQuantityString(R.plurals.unread_count_description, count, count)
-                    },
-                )
-            }
-        } else {
-            null
-        },
-        colors = rowColors(selected),
-        modifier = Modifier.selectable(selected = selected, onClick = onClick).padding(start = if (indent) 16.dp else 0.dp),
-    )
-}
-
-@Composable
-private fun FolderRow(
-    name: String,
-    count: Int,
-    expanded: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onToggle: () -> Unit,
-) {
-    ListItem(
-        leadingContent = { Icon(painterResource(R.drawable.ic_folder), null) },
-        headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        colors = rowColors(selected),
-        modifier = Modifier.selectable(selected = selected, onClick = onClick),
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (count > 0) {
-                    Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                        Text(count.toString())
+    val context = LocalContext.current
+    MaterialTheme(colorScheme = rememberArticleScheme(account, latest?.image.orEmpty(), latest?.icon ?: fallbackIcon)) {
+        val c = MaterialTheme.colorScheme
+        Card(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(
+                containerColor = when {
+                    selected -> c.primaryContainer
+                    prominent || count > 0 -> c.secondaryContainer
+                    else -> c.surfaceContainerHigh
+                },
+                contentColor = when {
+                    selected -> c.onPrimaryContainer
+                    prominent || count > 0 -> c.onSecondaryContainer
+                    else -> c.onSurface
+                },
+            ),
+            modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) { this.selected = selected },
+        ) {
+            Row(Modifier.padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        icon()
+                        Text(
+                            title,
+                            style = if (prominent) MaterialTheme.typography.titleLargeEmphasized else MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (count > 0) {
+                            Badge(
+                                containerColor = if (countIsUnread) c.primary else c.surfaceContainerHighest,
+                                contentColor = if (countIsUnread) c.onPrimary else c.onSurfaceVariant,
+                                modifier = Modifier.semantics {
+                                    if (countIsUnread) contentDescription = res.getQuantityString(R.plurals.unread_count_description, count, count)
+                                },
+                            ) { Text(count.toString(), style = MaterialTheme.typography.labelMedium) }
+                        }
+                    }
+                    if (warning != null) {
+                        Text(warning, style = MaterialTheme.typography.bodySmall, color = c.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (latest != null) {
+                        Text(
+                            latest.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            latest.feedTitle.takeIf { it != title }?.let { "$it · " }.orEmpty() +
+                                relativeTime(context, latest.publishedAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                IconButton(onClick = onToggle) {
-                    Icon(
-                        painterResource(R.drawable.ic_expand_more),
-                        contentDescription = stringResource(if (expanded) R.string.collapse_folder else R.string.expand_folder, name),
-                        modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                imageUrl(account, latest?.image.orEmpty(), ImageWidth.THUMB)?.let {
+                    AsyncImage(
+                        model = it,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.padding(start = 12.dp).size(if (prominent) 88.dp else 72.dp)
+                            .clip(MaterialTheme.shapes.medium).background(c.surfaceContainerHighest),
                     )
                 }
+                trailing?.let { Box(Modifier.align(Alignment.CenterVertically)) { it() } }
             }
-        },
-    )
+        }
+    }
 }
 
-@Composable
-private fun rowColors(selected: Boolean) = if (selected) {
-    ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-} else {
-    ListItemDefaults.colors()
-}
+private fun relativeTime(context: android.content.Context, at: Long): String =
+    DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+        .toString()
 
 @Composable
 private fun StatusBanner(status: SyncStatus) {

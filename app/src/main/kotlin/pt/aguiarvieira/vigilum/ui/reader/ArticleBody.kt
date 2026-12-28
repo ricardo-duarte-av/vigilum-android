@@ -172,8 +172,11 @@ fun ArticleBlock(block: Block, account: Account, typo: ArticleTypography, onLink
         is Block.Table -> ArticleTable(block, typo, onLink)
         is Block.Media -> {
             val audio = LocalArticleAudio.current
-            if (block.kind == MediaKind.Audio && audio != null) {
-                mediaUrl(account, block.url)?.let { AudioCard(it, block.title, audio) } ?: MediaCard(block, account, onLink)
+            val playable = if (audio != null) mediaUrl(account, block.url) else null
+            if (block.kind == MediaKind.Audio && playable != null) {
+                AudioCard(playable, block.title, audio!!)
+            } else if (block.kind == MediaKind.Video && playable != null) {
+                VideoCard(playable, imageUrl(account, block.poster.orEmpty(), ImageWidth.CARD), block.title, audio!!)
             } else {
                 MediaCard(block, account, onLink)
             }
