@@ -10,8 +10,9 @@ Android 12 or newer. Design: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Downloads
 
-Each [GitHub release](https://github.com/ricardo-duarte-av/vigilum-android/releases)
-has three APKs:
+[GitHub releases](https://github.com/ricardo-duarte-av/vigilum-android/releases):
+versioned releases, and a **nightly** pre-release rebuilt from every push to
+main. Each has three APKs:
 
 | File | What |
 |---|---|
@@ -31,6 +32,7 @@ updated by the GitHub APKs (uninstall first to switch).
 
 **Obtainium:** add this repository and set the APK filter to
 `release\.apk$` (FCM build) or `release-foss\.apk$` (no Google libraries).
+Enable *Include prereleases* to follow the nightly.
 
 FCM only works with servers that use the same Firebase project as the app
 (the main instance). With other servers the app uses UnifiedPush or polls.
@@ -59,9 +61,11 @@ without FCM.
 
 ### CI
 
-Every push builds, lints and tests all variants. A `v*` tag (e.g. `v1.2.0`,
-or `v1.2.0-beta1` for a pre-release) creates a GitHub release with the three
-APKs and their SHA-256 sums. Secrets: `ANDROID_KEYSTORE_BASE64`,
+Every push to main builds, lints and tests all variants and replaces the
+`nightly` pre-release (add `[skip ci]` to the commit message to skip). A
+`v*` tag (e.g. `v1.2.0`, or `v1.2.0-beta1` for a pre-release) creates a
+versioned release; Play Store upload will be added there. Releases carry the
+three APKs and their SHA-256 sums; the versionCode is the CI run number. Secrets: `ANDROID_KEYSTORE_BASE64`,
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` (the key alias is
 `vigilum`),
 `ANDROID_DEBUG_KEYSTORE_BASE64`, `GOOGLE_SERVICES_JSON` (required for tags).

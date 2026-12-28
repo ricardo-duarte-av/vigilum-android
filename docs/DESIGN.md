@@ -45,7 +45,20 @@ Two product flavors × two build types:
 | `debug` | `pt.aguiarvieira.vigilum.debug` | fixed debug keystore (CI secret) so updates install over each other |
 | `release` | `pt.aguiarvieira.vigilum` | Vigilum release keystore (CI secret) |
 
-Every GitHub release (from a `v*` tag) carries three APKs:
+GitHub releases:
+
+- **Nightly**: every push to main replaces the `nightly` pre-release
+  (version `<next version>-nightly.<run>`). Commit with `[skip ci]` to push
+  without building.
+- **Versioned**: a `v*` tag (`v1.2.0`; `v1.2.0-beta1` is a pre-release)
+  creates that release, and will also upload to the Play Store once Play is
+  configured.
+
+The versionCode is the CI run number, so it always grows: nightlies and
+releases install over each other in time order, and Play gets increasing
+codes.
+
+Each carries three APKs:
 
 - `vigilum-<version>-debug.apk` — play flavor, debug build
 - `vigilum-<version>-release.apk` — play flavor, release build
@@ -177,9 +190,9 @@ One account per install for now, but everything is keyed by account:
 - Unit tests: API client against MockWebServer, sync and outbox logic, HTML →
   blocks parser, Web Push decryption against the RFC 8291 test vector.
 - UI tests for the main flows (Compose testing, Robolectric where possible).
-- CI on every push: lint, unit tests, build all variants. On `v*` tags:
-  build the three APKs, sign, and create a GitHub release with them and
-  their SHA-256 sums.
+- CI on every push: lint, unit tests, build and sign the three APKs, and
+  publish them with their SHA-256 sums as the nightly (main) or a versioned
+  release (`v*` tags; plus Play upload later). Pull requests only build.
 
 ## 9. Milestones
 

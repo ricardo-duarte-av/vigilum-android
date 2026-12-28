@@ -53,16 +53,22 @@ jobs:
             exit 1
           fi
 
+      # versionCode = run number (always grows: nightlies and releases
+      # install over each other). Name: 1.2.3 from a v1.2.3 tag, else
+      # <next version>-nightly.<run>.
       - name: Version
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            VERSION="${GITHUB_REF_NAME#v}"
           else
-            echo "VERSION=$(sed -n 's/^vigilum.versionName=//p' gradle.properties)" >> "$GITHUB_ENV"
+            VERSION="$(sed -n 's/^vigilum.versionName=//p' gradle.properties)-nightly.$GITHUB_RUN_NUMBER"
           fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "Version $VERSION (code $GITHUB_RUN_NUMBER)"
 
       - name: Lint and unit tests
-        run: ./gradlew --stacktrace -Pvigilum.versionName="$VERSION" lintPlayDebug lintFossRelease testPlayDebugUnitTest testFossDebugUnitTest
+        run: ./gradlew --stacktrace -Pvigilum.versionName="$VERSION" -Pvigilum.versionCode="$VERSION_CODE" lintPlayDebug lintFossRelease testPlayDebugUnitTest testFossDebugUnitTest
 
       - name: Build APKs
         env:
@@ -70,7 +76,7 @@ jobs:
           # Not a secret (it would mask the word "vigilum" in every log).
           ANDROID_KEY_ALIAS: vigilum
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --stacktrace -Pvigilum.versionName="$VERSION" assemblePlayDebug assemblePlayRelease assembleFossRelease
+        run: ./gradlew --stacktrace -Pvigilum.versionName="$VERSION" -Pvigilum.versionCode="$VERSION_CODE" assemblePlayDebug assemblePlayRelease assembleFossRelease
 
       - name: Collect APKs
         run: |
@@ -96,35 +102,60 @@ jobs:
           path: dist/
           retention-days: 14
 
+  # Pushes to main publish the "nightly" pre-release (replaced each time);
+  # v* tags publish a versioned release. Pull requests publish nothing.
+  # (Commit with [skip ci] in the message to push without building.)
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency:
+      group: release-${{ github.ref }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
 
-      - name: Create GitHub release
+      - name: Release notes
+        run: |
+          cat > notes.md <<'NOTES'
+          | APK | For |
+          |---|---|
+          | `*-release.apk` | Most people: push via FCM or UnifiedPush, or polling |
+          | `*-release-foss.apk` | No Google libraries: UnifiedPush or polling |
+          | `*-debug.apk` | Testing; installs next to the others |
+
+          The release APKs are signed with the certificate
+          `06:3E:E3:FA:4A:A1:66:FE:22:36:9B:6B:56:51:B4:93:4D:96:D7:D3:02:D7:5A:4C:B0:C8:23:93:BE:18:A9:12` (SHA-256).
+          They cannot update, or be updated by, the Play Store version, which Google signs.
+          NOTES
+
+      - name: Nightly release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Replace the previous nightly: release and tag move to this commit.
+          gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          { echo "Nightly build of ${GITHUB_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC')): not a stable release."
+            echo; echo "**Changes:** https://github.com/$GITHUB_REPOSITORY/commits/$GITHUB_SHA"
+            echo; cat notes.md; } > nightly.md
+          gh release create nightly dist/*.apk dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Nightly ${GITHUB_SHA::7}" --notes-file nightly.md
+
+      - name: Versioned release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          prerelease=""
-          [[ "$TAG" == *-* ]] && prerelease="--prerelease"
-          cat > notes.md <<NOTES
-          | APK | For |
-          |---|---|
-          | \`vigilum-${TAG#v}-release.apk\` | Most people: push via FCM or UnifiedPush |
-          | \`vigilum-${TAG#v}-release-foss.apk\` | No Google libraries: UnifiedPush or polling |
-          | \`vigilum-${TAG#v}-debug.apk\` | Testing; installs next to the others |
-
-          The release APKs are signed with the certificate
-          \`06:3E:E3:FA:4A:A1:66:FE:22:36:9B:6B:56:51:B4:93:4D:96:D7:D3:02:D7:5A:4C:B0:C8:23:93:BE:18:A9:12\` (SHA-256).
-          They cannot update, or be updated by, the Play Store version, which Google signs.
-          NOTES
+          flags="--latest"
+          [[ "$TAG" == *-* ]] && flags="--prerelease --latest=false"
           gh release create "$TAG" dist/*.apk dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-            --title "Vigilum $TAG" --notes-file notes.md --generate-notes $prerelease
+            --title "Vigilum $TAG" --notes-file notes.md --generate-notes $flags
+
+      # Play Store upload (v* tags) comes here once Play is configured.

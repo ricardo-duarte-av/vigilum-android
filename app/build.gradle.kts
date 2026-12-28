@@ -11,20 +11,12 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
-// Version: vigilum.versionName (gradle.properties, or -P from CI's tag).
-// versionCode is derived from it so every release is an update, and a final
-// release is newer than its pre-releases:
-// 1.2.3 -> 1_02_03_99, 1.2.3-beta2 -> 1_02_03_02 (minor and patch < 100,
-// pre-release number < 99).
+// Version. CI passes -Pvigilum.versionName (1.2.3 from a v1.2.3 tag, or
+// <next version>-nightly.<run> on main) and -Pvigilum.versionCode, the CI
+// run number: it always grows, so every nightly and release installs over
+// the previous one (and Play gets increasing codes). Local builds: 1.
 val appVersionName = providers.gradleProperty("vigilum.versionName").get()
-val appVersionCode = run {
-    val (core, pre) = appVersionName.split('-', limit = 2).let { it[0] to it.getOrNull(1) }
-    val (major, minor, patch) = core.split('.').map { it.toInt() }
-    require(minor < 100 && patch < 100) { "version $appVersionName: minor and patch must be < 100" }
-    val preNumber = pre?.let { Regex("""\d+""").find(it)?.value?.toInt() ?: 0 }
-    require(preNumber == null || preNumber < 99) { "version $appVersionName: pre-release number must be < 99" }
-    major * 1_000_000 + minor * 10_000 + patch * 100 + (preNumber ?: 99)
-}
+val appVersionCode = providers.gradleProperty("vigilum.versionCode").getOrElse("1").toInt()
 
 // Signing. Locally from signing/ (gitignored); in CI from environment
 // variables filled from GitHub secrets.
