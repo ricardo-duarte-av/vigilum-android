@@ -125,6 +125,10 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
   reader screen grows out of the tile while the screens themselves stay
   still, and shrinks back into the tile of the article shown. Gallery tiles swipe
   like rows.
+- Predictive back: while the gesture is in progress the screen shrinks to
+  90 %, rounds its corners and moves toward the swiped edge, the one behind
+  coming up; shared elements follow the gesture (a reader opened from a
+  tile shrinks back into it).
 - Motion: the theme's expressive motion scheme (springs) drives the
   components, screen changes, shared elements and the cards' color fades.
 - Sticky day headers; pull to refresh; unread-only / all.

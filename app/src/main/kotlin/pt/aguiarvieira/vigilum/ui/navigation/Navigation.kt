@@ -8,7 +8,14 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
@@ -127,6 +134,7 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
     // Screen changes move with the expressive motion scheme's springs.
     val motion = MaterialTheme.motionScheme
     val slide = motion.defaultSpatialSpec<IntOffset>()
+    val scale = motion.defaultSpatialSpec<Float>()
     val fade = motion.defaultEffectsSpec<Float>()
     SharedTransitionLayout {
         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
@@ -150,6 +158,19 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
                     } else {
                         (slideInHorizontally(slide) { -it / 10 } + fadeIn(fade)) togetherWith
                             (slideOutHorizontally(slide) { it / 5 } + fadeOut(fade))
+                    }
+                },
+                // The back gesture drives this frame by frame (Material's predictive
+                // back): the screen shrinks, rounds its corners and moves toward the
+                // swiped edge while the one behind comes up. Shared elements follow
+                // the gesture too, so a reader opened from a tile shrinks into it.
+                predictivePopTransitionSpec = { edge ->
+                    if (Expanding.entryId != null) {
+                        EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished
+                    } else {
+                        val toward = if (edge == EDGE_RIGHT) -1 else 1
+                        (fadeIn(fade, initialAlpha = 0.5f) + scaleIn(scale, initialScale = 0.95f)) togetherWith
+                            (scaleOut(scale, targetScale = 0.9f) + slideOutHorizontally(slide) { toward * it / 8 } + fadeOut(fade))
                     }
                 },
                 onBack = { backStack.removeLastOrNull() },
@@ -216,11 +237,24 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
     }
 }
 
-/** Gives the entry's content the navigation's animation, for shared elements. */
+/**
+ * Gives the entry's content the navigation's animation, for shared elements,
+ * and rounds the corners of a screen as it leaves (as in Material's
+ * predictive back), except while a container transform holds it still.
+ */
 @Composable
 private fun Animated(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalEntryAnimationScope provides LocalNavAnimatedContentScope.current, content = content)
+    val scope = LocalNavAnimatedContentScope.current
+    val corner by scope.transition.animateDp(label = "corner") { state ->
+        if (state == EnterExitState.PostExit && Expanding.entryId == null) 28.dp else 0.dp
+    }
+    Box(Modifier.clip(RoundedCornerShape(corner))) {
+        CompositionLocalProvider(LocalEntryAnimationScope provides scope, content = content)
+    }
 }
+
+/** NavigationEvent.EDGE_RIGHT: the back gesture started at the right edge. */
+private const val EDGE_RIGHT = 1
 
 @Composable
 private fun Placeholder() {
