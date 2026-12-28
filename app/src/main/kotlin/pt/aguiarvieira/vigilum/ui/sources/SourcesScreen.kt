@@ -60,6 +60,8 @@ import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.data.sync.SyncStatus
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
+import pt.aguiarvieira.vigilum.ui.common.SharedKeys
+import pt.aguiarvieira.vigilum.ui.common.sharedHero
 import pt.aguiarvieira.vigilum.ui.common.rememberArticleScheme
 import pt.aguiarvieira.vigilum.ui.images.ImageWidth
 import pt.aguiarvieira.vigilum.ui.images.imageUrl
@@ -209,7 +211,7 @@ private fun LazyListScope.feeds(
         val sub = f.subscription
         SourceCard(
             account = account,
-            icon = { FeedIcon(account, sub.icon, sub.title) },
+            icon = { FeedIcon(account, sub.icon, sub.title, modifier = Modifier.sharedHero(SharedKeys.feedIcon(sub.feedId))) },
             title = sub.title,
             warning = if (sub.errorCount >= 3 && sub.lastError.isNotEmpty()) {
                 stringResource(R.string.feed_failing, sub.lastError)

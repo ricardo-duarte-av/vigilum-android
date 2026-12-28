@@ -68,6 +68,8 @@ import pt.aguiarvieira.vigilum.ui.common.dayOf
 import pt.aguiarvieira.vigilum.ui.common.openExternal
 import pt.aguiarvieira.vigilum.ui.common.shareLink
 import pt.aguiarvieira.vigilum.ui.common.timeLabel
+import pt.aguiarvieira.vigilum.ui.common.SharedKeys
+import pt.aguiarvieira.vigilum.ui.common.sharedHero
 import pt.aguiarvieira.vigilum.ui.images.ImageWidth
 import pt.aguiarvieira.vigilum.ui.images.imageUrl
 
@@ -228,7 +230,8 @@ private fun ArticlePage(account: Account, state: PageState, settings: ReaderSett
                                         model = hero,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+                                        modifier = Modifier.sharedHero(SharedKeys.entryImage(e.id)).fillMaxWidth().aspectRatio(16f / 9f)
+                                            .clip(RoundedCornerShape(16.dp))
                                             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                     )
                                 }

@@ -113,7 +113,13 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
 - A feed can have its own layout (the server's `view_app`, separate from
   the web's): picked from the layout menu while in the feed, kept locally
   at once and sent through the outbox.
-- Swipe actions (configurable): toggle read, star.
+- Swipe actions (configurable): toggle read, star. A tick when a drag
+  passes the point where letting go acts (56 dp), another when dragged back
+  before it; a fling gets a confirmation. The row acts once it has settled:
+  it springs back and then changes, its colors fading to read or unread; in
+  an unread-only list a row swiped read leaves the list instead.
+- Shared elements: a feed's icon moves from the sources into the feed's
+  header, and an article's image from the list into the reader.
 - Sticky day headers; pull to refresh; unread-only / all.
 - *Mark all as read* with undo, using the server's `up_to` so articles that
   arrived after the list was shown stay unread.

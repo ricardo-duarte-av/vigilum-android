@@ -36,6 +36,8 @@ data class ArticlesUiState(
     val refreshing: Boolean = false,
     val swipeRight: SwipeAction = SwipeAction.Read,
     val swipeLeft: SwipeAction = SwipeAction.Star,
+    /** The feed's icon path, when this list is a feed. */
+    val feedIcon: String = "",
 ) {
     val hasUnread: Boolean get() = items.any { !it.read }
 }
@@ -64,11 +66,15 @@ class ArticlesViewModel @AssistedInject constructor(
 
     private val entries: Flow<List<EntryListItem>> = repository.entries(source, unreadOnly = false)
 
-    private val feedLayout: Flow<ListLayout?> =
-        if (source is Source.Feed) repository.feedLayout(source.feedId) else flowOf(null)
+    private val feedLayout: Flow<Pair<ListLayout?, String>> =
+        if (source is Source.Feed) {
+            combine(repository.feedLayout(source.feedId), repository.feedIcon(source.feedId), ::Pair)
+        } else {
+            flowOf(null to "")
+        }
 
     val state: StateFlow<ArticlesUiState> =
-        combine(entries, settings.settings, kept, coordinator.refreshing, feedLayout) { all, s, kept, refreshing, feed ->
+        combine(entries, settings.settings, kept, coordinator.refreshing, feedLayout) { all, s, kept, refreshing, (feed, icon) ->
             val unreadOnly = s.unreadOnly && source != Source.Starred
             ArticlesUiState(
                 loaded = true,
@@ -79,6 +85,7 @@ class ArticlesViewModel @AssistedInject constructor(
                 refreshing = refreshing,
                 swipeRight = s.swipeRight,
                 swipeLeft = s.swipeLeft,
+                feedIcon = icon,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ArticlesUiState())
 

@@ -8,7 +8,9 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +24,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
@@ -30,6 +33,8 @@ import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.push.ArticleNotifications
 import pt.aguiarvieira.vigilum.ui.articles.ArticlesScreen
+import pt.aguiarvieira.vigilum.ui.common.LocalEntryAnimationScope
+import pt.aguiarvieira.vigilum.ui.common.LocalSharedTransitionScope
 import pt.aguiarvieira.vigilum.ui.feeds.FeedsScreen
 import pt.aguiarvieira.vigilum.ui.settings.SettingsScreen
 import pt.aguiarvieira.vigilum.ui.reader.ReaderScreen
@@ -100,60 +105,79 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
             ArticleNotifications.openRequests.value = null
         }
     }
-    NavDisplay(
-        backStack = backStack,
-        onBack = { backStack.removeLastOrNull() },
-        sceneStrategies = listOf(rememberListDetailSceneStrategy()),
-        entryDecorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator(),
-            rememberViewModelStoreNavEntryDecorator(),
-        ),
-        entryProvider = entryProvider {
-            entry<Route.Sources>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Placeholder() })) {
-                SourcesScreen(
-                    account = account,
-                    selected = if (panes > 1) currentSource else null,
-                    onOpen = { backStack.openSource(it) },
-                    onSignOut = onSignOut,
-                    onFeeds = { backStack.openPage(Route.Feeds()) },
-                    onSettings = { backStack.openPage(Route.Settings) },
-                )
-            }
-            entry<Route.Feeds> { route ->
-                FeedsScreen(account = account, addUrl = route.addUrl, onBack = { backStack.removeLastOrNull() })
-            }
-            entry<Route.Settings> {
-                SettingsScreen(
-                    account = account,
-                    onBack = { backStack.removeLastOrNull() },
-                    onManageFeeds = { backStack.openPage(Route.Feeds()) },
-                )
-            }
-            entry<Route.Articles>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
-                ArticlesScreen(
-                    account = account,
-                    source = route.source,
-                    selectedId = if (panes > 1) currentEntry else null,
-                    showBack = panes == 1,
-                    onBack = { backStack.removeLastOrNull() },
-                    onOpen = {
-                        shownEntry = it.id
-                        backStack.openEntry(it.id, route.source)
-                    },
-                )
-            }
-            entry<Route.Reader>(metadata = ListDetailSceneStrategy.extraPane()) { route ->
-                ReaderScreen(
-                    account = account,
-                    entryId = route.entryId,
-                    source = route.source,
-                    showBack = panes < 3,
-                    onBack = { backStack.removeLastOrNull() },
-                    onShown = { shownEntry = it },
-                )
-            }
-        },
-    )
+    SharedTransitionLayout {
+        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+            NavDisplay(
+                backStack = backStack,
+                sharedTransitionScope = this,
+                onBack = { backStack.removeLastOrNull() },
+                sceneStrategies = listOf(rememberListDetailSceneStrategy()),
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                entryProvider = entryProvider {
+                    entry<Route.Sources>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Placeholder() })) {
+                        Animated {
+                            SourcesScreen(
+                                account = account,
+                                selected = if (panes > 1) currentSource else null,
+                                onOpen = { backStack.openSource(it) },
+                                onSignOut = onSignOut,
+                                onFeeds = { backStack.openPage(Route.Feeds()) },
+                                onSettings = { backStack.openPage(Route.Settings) },
+                            )
+                        }
+                    }
+                    entry<Route.Feeds> { route ->
+                        Animated { FeedsScreen(account = account, addUrl = route.addUrl, onBack = { backStack.removeLastOrNull() }) }
+                    }
+                    entry<Route.Settings> {
+                        Animated {
+                            SettingsScreen(
+                                account = account,
+                                onBack = { backStack.removeLastOrNull() },
+                                onManageFeeds = { backStack.openPage(Route.Feeds()) },
+                            )
+                        }
+                    }
+                    entry<Route.Articles>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
+                        Animated {
+                            ArticlesScreen(
+                                account = account,
+                                source = route.source,
+                                selectedId = if (panes > 1) currentEntry else null,
+                                showBack = panes == 1,
+                                onBack = { backStack.removeLastOrNull() },
+                                onOpen = {
+                                    shownEntry = it.id
+                                    backStack.openEntry(it.id, route.source)
+                                },
+                            )
+                        }
+                    }
+                    entry<Route.Reader>(metadata = ListDetailSceneStrategy.extraPane()) { route ->
+                        Animated {
+                            ReaderScreen(
+                                account = account,
+                                entryId = route.entryId,
+                                source = route.source,
+                                showBack = panes < 3,
+                                onBack = { backStack.removeLastOrNull() },
+                                onShown = { shownEntry = it },
+                            )
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** Gives the entry's content the navigation's animation, for shared elements. */
+@Composable
+private fun Animated(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalEntryAnimationScope provides LocalNavAnimatedContentScope.current, content = content)
 }
 
 @Composable

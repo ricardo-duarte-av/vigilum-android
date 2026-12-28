@@ -122,6 +122,11 @@ class ReaderRepository(
     suspend fun setStarred(id: Long, starred: Boolean) = change(listOf(id), PendingChange.FIELD_STARRED, starred)
 
     /** The layout a feed is set to in the app; null when it has none. */
+    /** A feed's icon path ("" when it has none). */
+    fun feedIcon(feedId: Long): Flow<String> = db.flatMapLatest { db ->
+        db?.feeds()?.subscriptionOf(feedId)?.map { it?.icon.orEmpty() } ?: flowOf("")
+    }.distinctUntilChanged()
+
     fun feedLayout(feedId: Long): Flow<ListLayout?> = db.flatMapLatest { db ->
         db?.feeds()?.subscriptionOf(feedId)?.map { it?.viewApp?.let(ListLayout::fromApi) } ?: flowOf(null)
     }.distinctUntilChanged()

@@ -48,6 +48,16 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.CardColors
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.abs
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +95,8 @@ import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
+import pt.aguiarvieira.vigilum.ui.common.SharedKeys
+import pt.aguiarvieira.vigilum.ui.common.sharedHero
 import pt.aguiarvieira.vigilum.ui.common.ImageRatios
 import pt.aguiarvieira.vigilum.ui.common.UnreadDot
 import pt.aguiarvieira.vigilum.ui.common.rememberArticleScheme
@@ -182,7 +194,17 @@ fun ArticlesContent(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text(sourceTitle(source), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (source is Source.Feed) {
+                            FeedIcon(
+                                account, state.feedIcon, source.name, size = 32.dp,
+                                modifier = Modifier.sharedHero(SharedKeys.feedIcon(source.feedId)),
+                            )
+                        }
+                        Text(sourceTitle(source), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
                 navigationIcon = {
                     if (showBack) {
                         IconButton(onClick = actions::back) {
@@ -357,13 +379,26 @@ private fun SwipeActions(
         SwipeAction.None -> Unit
     }
     // Act once the row has settled swiped away (currentValue already
-    // changes halfway through the drag, while the finger is down), then
-    // spring back. In an unread-only list, a row marked read leaves the list
-    // instead; it springs back only if it is still there a moment later.
+    // changes halfway through the drag, while the finger is down). In an
+    // unread-only list a row marked read then leaves the list (it springs
+    // back only if it is still there a moment later); otherwise the row
+    // springs back first and then changes, so its colors fade to the new state.
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val rightNow by rememberUpdatedState(right)
     val leftNow by rememberUpdatedState(left)
     val leaves by rememberUpdatedState(unreadOnly && !item.read)
+    // Past this distance, letting go does the action (the box's own threshold).
+    val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
+    val feel = remember(state) { SwipeFeel() }
+    LaunchedEffect(state) {
+        // A tick when the action arms, another when dragged back and it disarms.
+        snapshotFlow { abs(state.offsetOrZero()) >= threshold }.distinctUntilChanged().collect { past ->
+            if (feel.settling || past == feel.armed) return@collect
+            feel.armed = past
+            haptics.performHapticFeedback(if (past) HapticFeedbackType.GestureThresholdActivate else HapticFeedbackType.SegmentTick)
+        }
+    }
     // Stable, so the box's effect does not call it again on recomposition.
     val onDismiss = remember(state) {
         { direction: SwipeToDismissBoxValue ->
@@ -372,11 +407,24 @@ private fun SwipeActions(
                 SwipeToDismissBoxValue.EndToStart -> leftNow
                 SwipeToDismissBoxValue.Settled -> SwipeAction.None
             }
+            // A fling that never crossed the threshold still gets its confirmation.
+            if (!feel.armed) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            feel.settling = true
             val goes = action == SwipeAction.Read && leaves
-            perform(action)
             scope.launch {
-                if (goes) delay(LEAVE_GRACE_MS)
-                state.reset()
+                try {
+                    if (goes) {
+                        perform(action)
+                        delay(LEAVE_GRACE_MS)
+                        state.reset()
+                    } else {
+                        state.reset()
+                        perform(action)
+                    }
+                } finally {
+                    feel.settling = false
+                    feel.armed = false
+                }
             }
             Unit
         }
@@ -460,20 +508,31 @@ private fun ArticleTitle(item: EntryListItem, emphasize: Boolean = false) {
 
 /** Card colors: the article's own scheme; read ones are quieter, the open one stands out. */
 @Composable
-private fun articleCardColors(item: EntryListItem, selected: Boolean) = MaterialTheme.colorScheme.let { c ->
-    CardDefaults.cardColors(
-        containerColor = when {
+private fun articleCardColors(item: EntryListItem, selected: Boolean): CardColors {
+    val c = MaterialTheme.colorScheme
+    // Fades when the article is read or unread (after a swipe, say).
+    val container by animateColorAsState(
+        when {
             selected -> c.primaryContainer
             item.read -> c.surfaceContainerHigh
             else -> c.secondaryContainer
         },
-        contentColor = when {
+        animationSpec = tween(CARD_FADE_MS),
+        label = "card",
+    )
+    val content by animateColorAsState(
+        when {
             selected -> c.onPrimaryContainer
             item.read -> c.onSurface
             else -> c.onSecondaryContainer
         },
+        animationSpec = tween(CARD_FADE_MS),
+        label = "card content",
     )
+    return CardDefaults.cardColors(containerColor = container, contentColor = content)
 }
+
+private const val CARD_FADE_MS = 450
 
 /** A list row: a compact card, the image on the right. */
 @Composable
@@ -506,7 +565,7 @@ private fun ArticleRow(account: Account, item: EntryListItem, selected: Boolean,
                         model = thumb,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(84.dp).clip(MaterialTheme.shapes.medium)
+                        modifier = Modifier.sharedHero(SharedKeys.entryImage(item.id)).size(84.dp).clip(MaterialTheme.shapes.medium)
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     )
                 }
@@ -530,7 +589,8 @@ private fun ArticleCard(account: Account, item: EntryListItem, selected: Boolean
                     model = image,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    modifier = Modifier.sharedHero(SharedKeys.entryImage(item.id)).fillMaxWidth().aspectRatio(16f / 9f)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 )
             }
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -611,7 +671,7 @@ private fun GalleryTile(account: Account, item: EntryListItem, selected: Boolean
                         ImageRatios.put(image, it.painter.intrinsicSize)
                         ratio = ImageRatios.get(image)
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.sharedHero(SharedKeys.entryImage(item.id)).fillMaxWidth()
                         .aspectRatio(ratio ?: 1f)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .then(if (item.read) Modifier.alpha(0.7f) else Modifier),
@@ -640,6 +700,17 @@ private fun GalleryTile(account: Account, item: EntryListItem, selected: Boolean
         }
     }
 }
+
+/** Where a swipe is in its feedback: armed past the threshold, or settling after an action. */
+private class SwipeFeel {
+    var armed = false
+    var settling = false
+}
+
+/** SwipeToDismissBoxDefaults.positionalThreshold. */
+private val SWIPE_THRESHOLD = 56.dp
+
+private fun SwipeToDismissBoxState.offsetOrZero(): Float = runCatching { requireOffset() }.getOrDefault(0f)
 
 /** How long a row swiped out of an unread-only list waits to leave before springing back. */
 private const val LEAVE_GRACE_MS = 1_000L
