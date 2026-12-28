@@ -1,5 +1,6 @@
 package pt.aguiarvieira.vigilum.ui.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
@@ -25,6 +27,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.Serializable
 import pt.aguiarvieira.vigilum.R
+import pt.aguiarvieira.vigilum.account.Account
 
 /** Where the user is. Keys are saved across process death. */
 @Serializable
@@ -39,7 +42,7 @@ sealed interface Route : NavKey {
  * its top entries side by side depending on the window size.
  */
 @Composable
-fun VigilumNavigation() {
+fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
     val backStack = rememberNavBackStack(Route.Sources)
     NavDisplay(
         backStack = backStack,
@@ -51,7 +54,7 @@ fun VigilumNavigation() {
         ),
         entryProvider = entryProvider {
             entry<Route.Sources>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { EmptyReader() })) {
-                SourcesPlaceholder(onOpen = { backStack.add(Route.Articles(it)) })
+                SourcesPlaceholder(account, onSignOut, onOpen = { backStack.add(Route.Articles(it)) })
             }
             entry<Route.Articles>(metadata = ListDetailSceneStrategy.detailPane()) {
                 Placeholder(it.source)
@@ -64,8 +67,18 @@ fun VigilumNavigation() {
 }
 
 @Composable
-private fun SourcesPlaceholder(onOpen: (String) -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) }) { padding ->
+private fun SourcesPlaceholder(account: Account, onSignOut: () -> Unit, onOpen: (String) -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                subtitle = {
+                    Text(stringResource(R.string.signed_in_as, account.displayName, Uri.parse(account.serverUrl).host.orEmpty()))
+                },
+                actions = { TextButton(onClick = onSignOut) { Text(stringResource(R.string.sign_out)) } },
+            )
+        },
+    ) { padding ->
         val sources = listOf(stringResource(R.string.all_articles), stringResource(R.string.starred))
         LazyColumn(Modifier.padding(padding)) {
             items(sources) { s ->

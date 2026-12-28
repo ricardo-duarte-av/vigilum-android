@@ -3,4 +3,37 @@
     <string name="all_articles">All articles</string>
     <string name="starred">Starred</string>
     <string name="no_article_selected">Select an article to read it</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="signin_title">Welcome to Vigilum</string>
+    <string name="signin_address_intro">Enter the address of your Vigilum server.</string>
+    <string name="signin_address_label">Server address</string>
+    <string name="signin_continue">Continue</string>
+    <string name="signin_server_version">Vigilum %1$s</string>
+    <string name="signin_server_public_url">Uses the address %1$s</string>
+    <string name="signin_how">You sign in on the server\'s page in your browser. Vigilum never sees your password.</string>
+    <string name="signin_how_sso">You sign in on the server\'s page in your browser, with your password or %1$s. Vigilum never sees your password.</string>
+    <string name="signin_button">Sign in</string>
+    <string name="signin_change_server">Use another server</string>
+    <string name="signin_completing">Signing in…</string>
+    <string name="signin_session_ended">You were signed out by the server. Sign in again to continue.</string>
+    <string name="signin_no_browser">No browser is installed to sign in with.</string>
+    <string name="signin_insecure_notice">This server does not use HTTPS: your articles, and the sign-in itself, travel unencrypted and can be read by others on the network.</string>
+    <string name="signin_insecure_title">Connection not secure</string>
+    <string name="signin_insecure_text">%1$s does not use HTTPS. Anyone on the network between you and the server can read your articles and take over your session. Use it only on a network you trust.</string>
+    <string name="signin_insecure_continue">Continue anyway</string>
+
+    <string name="signin_error_invalid">That is not a valid address.</string>
+    <string name="signin_error_unreachable">Could not reach the server (%1$s). If it does not use HTTPS, type http:// before the address.</string>
+    <string name="signin_error_not_vigilum">No Vigilum server answered at this address.</string>
+    <string name="signin_error_apps">This server does not support the app yet. Ask its administrator to update Vigilum.</string>
+    <string name="signin_error_misconfigured">This server is not set up correctly: %1$s</string>
+    <string name="signin_error_cancelled">Sign-in was cancelled.</string>
+    <string name="signin_error_expired">The sign-in took too long. Please try again.</string>
+    <string name="signin_error_state">The sign-in response did not match this request. Please try again.</string>
+    <string name="signin_error_server">The server refused the sign-in: %1$s</string>
+    <string name="signin_error_network">The connection failed while signing in: %1$s</string>
+
+    <string name="signed_in_as">%1$s · %2$s</string>
+    <string name="sign_out">Sign out</string>
 </resources>
