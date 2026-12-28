@@ -8,6 +8,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -19,6 +22,15 @@ val LocalSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?
 
 /** The animation of the navigation entry being shown; null outside navigation. */
 val LocalEntryAnimationScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/**
+ * The article opened from a gallery tile, whose reader is a container
+ * transform of the tile: the navigation then leaves the screens still and
+ * only the container moves. Cleared once the reader is closed.
+ */
+object Expanding {
+    var entryId by mutableStateOf<Long?>(null)
+}
 
 /** Keys of elements that move between screens. */
 object SharedKeys {

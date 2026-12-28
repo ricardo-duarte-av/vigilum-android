@@ -8,6 +8,8 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,6 +34,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
 import pt.aguiarvieira.vigilum.R
@@ -39,6 +42,7 @@ import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.push.ArticleNotifications
 import pt.aguiarvieira.vigilum.ui.articles.ArticlesScreen
+import pt.aguiarvieira.vigilum.ui.common.Expanding
 import pt.aguiarvieira.vigilum.ui.common.LocalEntryAnimationScope
 import pt.aguiarvieira.vigilum.ui.common.LocalSharedTransitionScope
 import pt.aguiarvieira.vigilum.ui.feeds.FeedsScreen
@@ -111,6 +115,15 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
             ArticleNotifications.openRequests.value = null
         }
     }
+    // The reader closed: the next one opens normally unless a tile expands again.
+    // (After the pop's transition has started, so it still shrinks into the tile.)
+    val readerOpen = backStack.any { it is Route.Reader }
+    LaunchedEffect(readerOpen) {
+        if (!readerOpen) {
+            delay(1_000)
+            if (backStack.none { it is Route.Reader }) Expanding.entryId = null
+        }
+    }
     // Screen changes move with the expressive motion scheme's springs.
     val motion = MaterialTheme.motionScheme
     val slide = motion.defaultSpatialSpec<IntOffset>()
@@ -120,13 +133,24 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
             NavDisplay(
                 backStack = backStack,
                 sharedTransitionScope = this,
+                // A container transform (gallery tile to article) moves only the
+                // container: the screens themselves stay still and stay composed
+                // until it is done.
                 transitionSpec = {
-                    (slideInHorizontally(slide) { it / 5 } + fadeIn(fade)) togetherWith
-                        (slideOutHorizontally(slide) { -it / 10 } + fadeOut(fade))
+                    if (Expanding.entryId != null) {
+                        EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished
+                    } else {
+                        (slideInHorizontally(slide) { it / 5 } + fadeIn(fade)) togetherWith
+                            (slideOutHorizontally(slide) { -it / 10 } + fadeOut(fade))
+                    }
                 },
                 popTransitionSpec = {
-                    (slideInHorizontally(slide) { -it / 10 } + fadeIn(fade)) togetherWith
-                        (slideOutHorizontally(slide) { it / 5 } + fadeOut(fade))
+                    if (Expanding.entryId != null) {
+                        EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished
+                    } else {
+                        (slideInHorizontally(slide) { -it / 10 } + fadeIn(fade)) togetherWith
+                            (slideOutHorizontally(slide) { it / 5 } + fadeOut(fade))
+                    }
                 },
                 onBack = { backStack.removeLastOrNull() },
                 sceneStrategies = listOf(rememberListDetailSceneStrategy()),

@@ -68,6 +68,7 @@ import pt.aguiarvieira.vigilum.ui.common.dayOf
 import pt.aguiarvieira.vigilum.ui.common.openExternal
 import pt.aguiarvieira.vigilum.ui.common.shareLink
 import pt.aguiarvieira.vigilum.ui.common.timeLabel
+import pt.aguiarvieira.vigilum.ui.common.Expanding
 import pt.aguiarvieira.vigilum.ui.common.SharedKeys
 import pt.aguiarvieira.vigilum.ui.common.sharedContainer
 import pt.aguiarvieira.vigilum.ui.common.sharedHero
@@ -93,7 +94,15 @@ fun ReaderScreen(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val open: (String) -> Unit = { openExternal(context, it) }
 
+    // Opened from a gallery tile: the whole screen grows out of the tile and
+    // shrinks back into the one of the article shown when closing.
+    val expanding = Expanding.entryId != null
     Scaffold(
+        modifier = Modifier.sharedContainer(
+            SharedKeys.entryContainer(entry?.id ?: entryId),
+            MaterialTheme.shapes.large,
+            enabled = expanding,
+        ),
         topBar = {
             TopAppBar(
                 title = {},
@@ -215,11 +224,7 @@ private fun ArticlePage(
                 )
             }
             CompositionLocalProvider(LocalArticleAudio provides audio) {
-                Box(
-                    Modifier.sharedContainer(SharedKeys.entryContainer(e.id), RoundedCornerShape(16.dp), enabled = shared)
-                        .fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(
                         Modifier.widthIn(max = 720.dp).fillMaxWidth(),
                         // Room at the bottom for the floating toolbar.

@@ -121,7 +121,9 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
 - Shared elements: a feed's icon moves from the sources into the feed's
   header, and an article's image from the list into the reader (only the
   page shown, not the neighbours composed for paging); a gallery tile
-  expands into the article (container transform). Gallery tiles swipe
+  expands into the article: a container transform in which the whole
+  reader screen grows out of the tile while the screens themselves stay
+  still, and shrinks back into the tile of the article shown. Gallery tiles swipe
   like rows.
 - Motion: the theme's expressive motion scheme (springs) drives the
   components, screen changes, shared elements and the cards' color fades.

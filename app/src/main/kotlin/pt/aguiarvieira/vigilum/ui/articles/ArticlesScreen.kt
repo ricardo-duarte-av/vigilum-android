@@ -94,6 +94,7 @@ import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
+import pt.aguiarvieira.vigilum.ui.common.Expanding
 import pt.aguiarvieira.vigilum.ui.common.SharedKeys
 import pt.aguiarvieira.vigilum.ui.common.sharedContainer
 import pt.aguiarvieira.vigilum.ui.common.sharedHero
@@ -643,7 +644,14 @@ private fun Gallery(
                     onToggleStar = { actions.toggleStar(item) },
                     modifier = Modifier.animateItem(),
                 ) {
-                    GalleryTile(account, item, item.id == selectedId, onClick = { actions.open(item) }, onStar = { actions.toggleStar(item) })
+                    GalleryTile(
+                        account, item, item.id == selectedId,
+                        onClick = {
+                            Expanding.entryId = item.id
+                            actions.open(item)
+                        },
+                        onStar = { actions.toggleStar(item) },
+                    )
                 }
             }
         }
