@@ -139,6 +139,16 @@ class VigilumApi(private val client: OkHttpClient, private val json: Json) {
         send(apiBase, "/entries/mark-all-read", "POST",
             json.encodeToString(MarkAllBody.serializer(), MarkAllBody(feedId, folderId, starredOnly, upTo)))
 
+    /** Registers this install for push: an FCM token or UnifiedPush endpoint, and our Web Push keys. */
+    suspend fun registerPush(apiBase: String, kind: String, endpoint: String, p256dh: String, auth: String) =
+        send(apiBase, "/push", "PUT", json.encodeToString(PushBody.serializer(), PushBody(kind, endpoint, p256dh, auth)))
+
+    /** Asks the server to push a test notification to this install. */
+    suspend fun testPush(apiBase: String) = send(apiBase, "/push/test", "POST", "{}")
+
+    @Serializable
+    private data class PushBody(val kind: String, val endpoint: String, val p256dh: String, val auth: String)
+
     /** Sets a subscription's layout in apps ("" for none). */
     suspend fun setSubscriptionView(apiBase: String, id: Long, viewApp: String) =
         send(apiBase, "/subscriptions/$id", "PATCH", json.encodeToString(ViewPatch.serializer(), ViewPatch(viewApp)))

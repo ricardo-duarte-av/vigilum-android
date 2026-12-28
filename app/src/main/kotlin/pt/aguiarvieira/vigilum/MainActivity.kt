@@ -10,6 +10,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import pt.aguiarvieira.vigilum.account.Session
 import pt.aguiarvieira.vigilum.account.SessionState
 import pt.aguiarvieira.vigilum.auth.SignInManager
+import pt.aguiarvieira.vigilum.push.ArticleNotifications
 import pt.aguiarvieira.vigilum.ui.AppRoot
 import pt.aguiarvieira.vigilum.ui.theme.VigilumTheme
 import javax.inject.Inject
@@ -37,8 +38,12 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** The OAuth redirect from the browser. */
+    /** The OAuth redirect from the browser, or an article from a notification. */
     private fun handle(intent: Intent?) {
+        ArticleNotifications.openRequest(intent)?.let {
+            ArticleNotifications.openRequests.value = it
+            return
+        }
         intent?.data?.let(signIn::handleRedirect)
     }
 }

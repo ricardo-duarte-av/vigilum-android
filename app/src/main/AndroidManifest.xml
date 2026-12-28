@@ -35,6 +35,18 @@
         tools:ignore="UnusedAttribute">
 
         <service
+            android:name=".push.UnifiedPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".push.NotificationActions"
+            android:exported="false" />
+
+        <service
             android:name=".media.PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"

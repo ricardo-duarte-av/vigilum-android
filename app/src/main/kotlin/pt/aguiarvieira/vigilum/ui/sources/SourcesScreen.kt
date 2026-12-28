@@ -73,7 +73,7 @@ fun SourcesScreen(
     viewModel: SourcesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    SourcesContent(account, state, selected, onOpen, onSignOut, viewModel::refresh, viewModel::toggleFolder)
+    SourcesContent(account, state, selected, onOpen, onSignOut, viewModel::refresh, viewModel::toggleFolder, viewModel::testPush)
 }
 
 @Composable
@@ -85,6 +85,7 @@ fun SourcesContent(
     onSignOut: () -> Unit,
     onRefresh: () -> Unit,
     onToggleFolder: (Long) -> Unit,
+    onTestPush: () -> Unit = {},
 ) {
     val host = Uri.parse(account.serverUrl).host.orEmpty()
     Scaffold(
@@ -92,7 +93,7 @@ fun SourcesContent(
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 subtitle = { Text(stringResource(R.string.signed_in_as, account.displayName, host)) },
-                actions = { OverflowMenu(onSignOut) },
+                actions = { OverflowMenu(onSignOut, onTestPush) },
             )
         },
     ) { padding ->
@@ -337,13 +338,14 @@ private fun StatusBanner(status: SyncStatus) {
 }
 
 @Composable
-private fun OverflowMenu(onSignOut: () -> Unit) {
+private fun OverflowMenu(onSignOut: () -> Unit, onTestPush: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.more_options))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.push_test)) }, onClick = { open = false; onTestPush() })
             DropdownMenuItem(text = { Text(stringResource(R.string.sign_out)) }, onClick = { open = false; onSignOut() })
         }
     }

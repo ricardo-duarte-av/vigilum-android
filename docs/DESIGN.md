@@ -217,19 +217,28 @@ One account per install for now, but everything is keyed by account:
 
 ## 7. Notifications
 
-- On sign-in (and when the push method changes) the app creates a P-256 key
-  pair in the Android Keystore and a random 16-byte auth secret, and
-  registers them with the FCM token or UnifiedPush endpoint (`PUT /push`).
-- Push messages are decrypted on the device (RFC 8291, aes128gcm): ECDH with
-  the Keystore key, HKDF, AES-GCM — platform crypto only.
-- Method, chosen automatically and changeable in settings:
-  FCM if the server advertises the same Firebase project as the app → else
-  UnifiedPush if a distributor is installed → else polling (15 min / 30 min /
-  1 h / 6 h / off).
-- One notification per article, grouped per feed with a summary; picture
-  from the proxy at the size the notification needs; actions *Mark read*,
-  *Star*, *Open*. Tapping opens the article in the app.
-- Channels: *New articles*, *Sync problems*.
+- On every start while signed in (and on a new FCM token or UnifiedPush
+  endpoint) the app registers with `PUT /push`. Re-registering is
+  idempotent; the server keeps one device per signed-in app (OAuth grant)
+  and drops it with the grant, so signing out only unregisters locally.
+- Method, chosen automatically (a setting comes with M6): FCM if the build
+  has Firebase and the server advertises the same project → else
+  UnifiedPush if a distributor is installed → else the periodic sync.
+- **FCM**: a P-256 key pair in the Android Keystore (`PURPOSE_AGREE_KEY`,
+  ECDH inside the Keystore) and a random 16-byte auth secret. Data messages
+  `{"v":"1","p":…}` are decrypted on the device (RFC 8291, aes128gcm: ECDH,
+  HKDF, AES-GCM; platform crypto only, tested against the RFC's vector).
+- **UnifiedPush**: the connector's own Web Push keys are registered; it
+  decrypts and hands over plain payloads, and anything not encrypted is
+  ignored.
+- A push syncs right away (expedited WorkManager work) and shows one
+  notification per article (feed name, title, the cached thumbnail and site
+  icon from the server), grouped with a summary when there are several;
+  actions *Mark read* and *Star* (changed locally, then synced). Tapping
+  opens the article in its feed. Channel: *New articles*.
+- The permission (Android 13+) is asked once after sign-in; the sources
+  menu has *Send a test notification* (`POST /push/test`), which also says
+  which method is in use.
 
 ## 8. Testing and CI
 
@@ -251,9 +260,11 @@ One account per install for now, but everything is keyed by account:
 5. **Push** — keys, FCM, UnifiedPush, polling, notifications.
 6. **Feeds and settings** — add/organize feeds, OPML, settings, offline
    downloads.
-7. **Polish** — motion, large-screen and keyboard support, Play release.
+7. **Polish** — motion, large-screen and keyboard support.
+8. **Play Store** — store listing and the release track.
+9. **Matrix bot** (server side).
 
-Done so far: 1–4 (4: native reader, pager, text settings, in-app audio
+Done so far: 1–5 (4: native reader, pager, text settings, in-app audio
 through the server's media proxy). Live updates came with 4; image-themed
 cards, the gallery layout and per-feed layouts after it. Not yet in 3: the medium-width sources drawer (one pane
 until the window is expanded) and per-account image caches (one cache for

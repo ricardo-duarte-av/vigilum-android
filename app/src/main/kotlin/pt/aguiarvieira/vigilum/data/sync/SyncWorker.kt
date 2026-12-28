@@ -9,6 +9,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -46,13 +47,23 @@ class WorkManagerSyncScheduler(context: Context) : SyncScheduler {
         work.enqueueUniqueWork(RETRY, ExistingWorkPolicy.KEEP, req)
     }
 
+    override fun scheduleNow() {
+        val req = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(online)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .build()
+        work.enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, req)
+    }
+
     override fun cancelAll() {
         work.cancelUniqueWork(PERIODIC)
         work.cancelUniqueWork(RETRY)
+        work.cancelUniqueWork(NOW)
     }
 
     private companion object {
         const val PERIODIC = "sync"
         const val RETRY = "sync-retry"
+        const val NOW = "sync-now"
     }
 }

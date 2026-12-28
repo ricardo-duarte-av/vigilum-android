@@ -58,6 +58,10 @@ data class ServerInfo(
     val apiBase: String,
     /** The address the user typed, if it differs from [publicUrl]. */
     val enteredUrl: String,
+    /** The Firebase project the server pushes through, if any. */
+    val fcmProjectId: String? = null,
+    /** The server's VAPID key when it supports UnifiedPush. */
+    val unifiedPushVapid: String? = null,
 ) {
     /** Tokens and articles would travel unencrypted. */
     val insecure: Boolean get() = publicUrl.startsWith("http://")
@@ -118,6 +122,8 @@ class Discovery(
             revocationEndpoint = oauth.revocationEndpoint,
             apiBase = api.base.trimEnd('/'),
             enteredUrl = entered.toString().trimEnd('/'),
+            fcmProjectId = doc.push.fcm?.projectId?.takeIf { it.isNotBlank() },
+            unifiedPushVapid = doc.push.unifiedpush?.vapidPublicKey?.takeIf { it.isNotBlank() },
         )
     }
 

@@ -22,6 +22,8 @@ interface SyncScheduler {
     fun schedulePeriodic()
     /** A sync once a network is available (the outbox could not be sent). */
     fun scheduleRetry()
+    /** A sync as soon as possible, even with the app closed (after a push). */
+    fun scheduleNow()
     fun cancelAll()
 }
 

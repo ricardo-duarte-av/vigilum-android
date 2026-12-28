@@ -40,7 +40,12 @@ import pt.aguiarvieira.vigilum.data.sync.SyncCoordinator
 import pt.aguiarvieira.vigilum.data.sync.LiveUpdates
 import pt.aguiarvieira.vigilum.media.AudioPlayer
 import pt.aguiarvieira.vigilum.data.sync.SyncEngine
+import pt.aguiarvieira.vigilum.data.sync.SyncScheduler
 import pt.aguiarvieira.vigilum.data.sync.WorkManagerSyncScheduler
+import pt.aguiarvieira.vigilum.push.ArticleNotifications
+import pt.aguiarvieira.vigilum.push.FcmBridge
+import pt.aguiarvieira.vigilum.push.PushKeys
+import pt.aguiarvieira.vigilum.push.PushManager
 import pt.aguiarvieira.vigilum.ui.images.CoilImagePrefetcher
 import pt.aguiarvieira.vigilum.ui.images.buildImageLoader
 import pt.aguiarvieira.vigilum.net.AuthInterceptor
@@ -173,17 +178,41 @@ object AppModule {
     fun imageLoader(@ApplicationContext context: Context, client: OkHttpClient): ImageLoader = buildImageLoader(context, client)
 
     @Provides @Singleton
+    fun syncScheduler(@ApplicationContext context: Context): SyncScheduler = WorkManagerSyncScheduler(context)
+
+    @Provides @Singleton
     fun syncCoordinator(
         @ApplicationContext context: Context,
         session: Session,
         databases: DatabaseProvider,
         engine: SyncEngine,
+        scheduler: SyncScheduler,
         settings: SettingsRepository,
         loader: ImageLoader,
         @ApplicationScope scope: CoroutineScope,
     ) = SyncCoordinator(
-        session, databases, engine, WorkManagerSyncScheduler(context), settings, CoilImagePrefetcher(context, loader), scope,
+        session, databases, engine, scheduler, settings, CoilImagePrefetcher(context, loader), scope,
     )
+
+    @Provides @Singleton
+    fun pushKeys(@ApplicationContext context: Context) = PushKeys(context)
+
+    @Provides @Singleton
+    fun articleNotifications(@ApplicationContext context: Context, loader: ImageLoader) = ArticleNotifications(context, loader)
+
+    @Provides @Singleton
+    fun pushManager(
+        @ApplicationContext context: Context,
+        session: Session,
+        discovery: Discovery,
+        api: VigilumApi,
+        keys: PushKeys,
+        fcm: FcmBridge,
+        notifications: ArticleNotifications,
+        scheduler: SyncScheduler,
+        json: Json,
+        @ApplicationScope scope: CoroutineScope,
+    ) = PushManager(context, session, discovery, api, keys, fcm, notifications, scheduler, json, scope)
 
     @Provides @Singleton
     fun currentAccount(session: Session, @ApplicationScope scope: CoroutineScope) = CurrentAccount(

@@ -67,6 +67,13 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setLayout(layout: ListLayout) = store.edit { it[LAYOUT] = layout.name }
     suspend fun setUnreadOnly(unreadOnly: Boolean) = store.edit { it[UNREAD_ONLY] = unreadOnly }
+
+    /** True the first time only: whether to ask for the notification permission. */
+    suspend fun firstNotificationAsk(): Boolean {
+        var first = false
+        store.edit { if (it[ASKED_NOTIFICATIONS] != true) { first = true; it[ASKED_NOTIFICATIONS] = true } }
+        return first
+    }
     suspend fun setDownloads(downloads: Downloads) = store.edit { it[DOWNLOADS] = downloads.name }
     suspend fun setReader(reader: ReaderSettings) = store.edit {
         it[TEXT_SCALE] = reader.textScale.coerceIn(ReaderSettings.MIN_SCALE, ReaderSettings.MAX_SCALE)
@@ -76,6 +83,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     private companion object {
         val LAYOUT = stringPreferencesKey("layout")
         val UNREAD_ONLY = booleanPreferencesKey("unread_only")
+        val ASKED_NOTIFICATIONS = booleanPreferencesKey("asked_notifications")
         val DOWNLOADS = stringPreferencesKey("downloads")
         val TEXT_SCALE = floatPreferencesKey("reader_text_scale")
         val SERIF = booleanPreferencesKey("reader_serif")

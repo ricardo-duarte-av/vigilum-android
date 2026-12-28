@@ -9,6 +9,7 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,10 +23,12 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
 import pt.aguiarvieira.vigilum.R
 import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.Source
+import pt.aguiarvieira.vigilum.push.ArticleNotifications
 import pt.aguiarvieira.vigilum.ui.articles.ArticlesScreen
 import pt.aguiarvieira.vigilum.ui.reader.ReaderScreen
 import pt.aguiarvieira.vigilum.ui.sources.SourcesScreen
@@ -65,6 +68,16 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
     // The article the reader's pager is on, which the list highlights.
     var shownEntry by rememberSaveable { mutableStateOf<Long?>(null) }
     val currentEntry = if (reader == null) null else shownEntry ?: reader.entryId
+    // An article tapped in a notification: its feed, then the article.
+    LaunchedEffect(Unit) {
+        ArticleNotifications.openRequests.filterNotNull().collect { open ->
+            val source = if (open.feedId > 0) Source.Feed(open.feedId, open.feedName) else Source.All
+            backStack.openSource(source)
+            shownEntry = open.entryId
+            backStack.openEntry(open.entryId, source)
+            ArticleNotifications.openRequests.value = null
+        }
+    }
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
