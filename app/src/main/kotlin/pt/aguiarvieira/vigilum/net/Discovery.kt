@@ -133,7 +133,9 @@ class Discovery(
             val withScheme = if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(trimmed)) trimmed else "https://$trimmed"
             val url = withScheme.toHttpUrlOrNull() ?: return null
             if (url.host.isEmpty()) return null
-            return url.newBuilder().query(null).fragment(null).build()
+            return url.newBuilder().query(null).fragment(null)
+                .encodedPath(url.encodedPath.trimEnd('/').ifEmpty { "/" })
+                .build()
         }
     }
 }
