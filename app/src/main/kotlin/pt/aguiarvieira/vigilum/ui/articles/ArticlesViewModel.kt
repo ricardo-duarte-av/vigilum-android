@@ -92,8 +92,12 @@ class ArticlesViewModel @AssistedInject constructor(
         viewModelScope.launch { repository.setRead(listOf(item.id), true) }
     }
 
+    /**
+     * A swipe: marked read, the article leaves an unread-only list (unlike
+     * one opened, which stays dimmed until the next refresh).
+     */
     fun toggleRead(item: EntryListItem) {
-        kept.update { it + item.id }
+        kept.update { if (item.read) it + item.id else it - item.id }
         viewModelScope.launch { repository.setRead(listOf(item.id), !item.read) }
     }
 

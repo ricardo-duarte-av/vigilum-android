@@ -48,7 +48,6 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pt.aguiarvieira.vigilum.R
 import java.time.LocalDate
@@ -242,6 +242,7 @@ fun ArticlesContent(
                             item = item,
                             right = state.swipeRight,
                             left = state.swipeLeft,
+                            unreadOnly = state.unreadOnly,
                             onToggleRead = { actions.toggleRead(item) },
                             onToggleStar = { actions.toggleStar(item) },
                             modifier = Modifier.animateItem().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -341,6 +342,7 @@ private fun SwipeActions(
     item: EntryListItem,
     right: SwipeAction,
     left: SwipeAction,
+    unreadOnly: Boolean,
     onToggleRead: () -> Unit,
     onToggleStar: () -> Unit,
     modifier: Modifier = Modifier,
@@ -354,21 +356,29 @@ private fun SwipeActions(
         SwipeAction.Star -> star()
         SwipeAction.None -> Unit
     }
-    // Act once per swipe, then spring back. The spring runs in its own
-    // coroutine: tied to the value it would be cancelled midway as the value
-    // changes, leaving the row pushed aside.
+    // Act once the row has settled swiped away (currentValue already
+    // changes halfway through the drag, while the finger is down), then
+    // spring back. In an unread-only list, a row marked read leaves the list
+    // instead; it springs back only if it is still there a moment later.
     val scope = rememberCoroutineScope()
     val rightNow by rememberUpdatedState(right)
     val leftNow by rememberUpdatedState(left)
-    LaunchedEffect(state) {
-        snapshotFlow { state.currentValue }.collect { value ->
-            if (value == SwipeToDismissBoxValue.Settled) return@collect
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> perform(rightNow)
-                SwipeToDismissBoxValue.EndToStart -> perform(leftNow)
-                SwipeToDismissBoxValue.Settled -> Unit
+    val leaves by rememberUpdatedState(unreadOnly && !item.read)
+    // Stable, so the box's effect does not call it again on recomposition.
+    val onDismiss = remember(state) {
+        { direction: SwipeToDismissBoxValue ->
+            val action = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> rightNow
+                SwipeToDismissBoxValue.EndToStart -> leftNow
+                SwipeToDismissBoxValue.Settled -> SwipeAction.None
             }
-            scope.launch { state.reset() }
+            val goes = action == SwipeAction.Read && leaves
+            perform(action)
+            scope.launch {
+                if (goes) delay(LEAVE_GRACE_MS)
+                state.reset()
+            }
+            Unit
         }
     }
     @Composable
@@ -385,6 +395,7 @@ private fun SwipeActions(
         state = state,
         enableDismissFromStartToEnd = right != SwipeAction.None,
         enableDismissFromEndToStart = left != SwipeAction.None,
+        onDismiss = onDismiss,
         modifier = modifier.semantics {
             customActions = listOf(
                 CustomAccessibilityAction(readLabel) { onToggleRead(); true },
@@ -629,3 +640,6 @@ private fun GalleryTile(account: Account, item: EntryListItem, selected: Boolean
         }
     }
 }
+
+/** How long a row swiped out of an unread-only list waits to leave before springing back. */
+private const val LEAVE_GRACE_MS = 1_000L
