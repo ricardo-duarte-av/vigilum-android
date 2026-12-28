@@ -129,18 +129,6 @@ fun SourcesContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item { StatusBanner(state.status) }
-                    item(key = "all") {
-                        SourceCard(
-                            account = account,
-                            icon = { Icon(painterResource(R.drawable.ic_inbox), null) },
-                            title = stringResource(R.string.all_articles),
-                            count = overview.unread,
-                            latest = overview.latest,
-                            selected = selected == Source.All,
-                            prominent = true,
-                            onClick = { onOpen(Source.All) },
-                        )
-                    }
                     item(key = "starred") {
                         SourceCard(
                             account = account,
@@ -151,6 +139,18 @@ fun SourcesContent(
                             latest = overview.latestStarred,
                             selected = selected == Source.Starred,
                             onClick = { onOpen(Source.Starred) },
+                        )
+                    }
+                    item(key = "all") {
+                        SourceCard(
+                            account = account,
+                            icon = { Icon(painterResource(R.drawable.ic_inbox), null) },
+                            title = stringResource(R.string.all_articles),
+                            count = overview.unread,
+                            latest = overview.latest,
+                            selected = selected == Source.All,
+                            prominent = true,
+                            onClick = { onOpen(Source.All) },
                         )
                     }
                     for (folder in overview.folders) {

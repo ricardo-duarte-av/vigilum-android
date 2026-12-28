@@ -47,6 +47,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 import pt.aguiarvieira.vigilum.R
 import java.time.LocalDate
 import pt.aguiarvieira.vigilum.account.Account
@@ -351,11 +354,21 @@ private fun SwipeActions(
         SwipeAction.Star -> star()
         SwipeAction.None -> Unit
     }
-    LaunchedEffect(state.currentValue) {
-        when (state.currentValue) {
-            SwipeToDismissBoxValue.StartToEnd -> { perform(right); state.reset() }
-            SwipeToDismissBoxValue.EndToStart -> { perform(left); state.reset() }
-            SwipeToDismissBoxValue.Settled -> Unit
+    // Act once per swipe, then spring back. The spring runs in its own
+    // coroutine: tied to the value it would be cancelled midway as the value
+    // changes, leaving the row pushed aside.
+    val scope = rememberCoroutineScope()
+    val rightNow by rememberUpdatedState(right)
+    val leftNow by rememberUpdatedState(left)
+    LaunchedEffect(state) {
+        snapshotFlow { state.currentValue }.collect { value ->
+            if (value == SwipeToDismissBoxValue.Settled) return@collect
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> perform(rightNow)
+                SwipeToDismissBoxValue.EndToStart -> perform(leftNow)
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            scope.launch { state.reset() }
         }
     }
     @Composable
