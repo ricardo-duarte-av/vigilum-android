@@ -45,7 +45,9 @@ jobs:
             echo "ANDROID_DEBUG_KEYSTORE_FILE=$RUNNER_TEMP/signing/debug.jks" >> "$GITHUB_ENV"
           fi
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            mkdir -p app/src/play
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/src/play/google-services.json
+            echo "FCM: google-services.json written"
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "::error::GOOGLE_SERVICES_JSON is not set: a release without FCM would be published"
             exit 1
@@ -65,7 +67,8 @@ jobs:
       - name: Build APKs
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # Not a secret (it would mask the word "vigilum" in every log).
+          ANDROID_KEY_ALIAS: vigilum
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --stacktrace -Pvigilum.versionName="$VERSION" assemblePlayDebug assemblePlayRelease assembleFossRelease
 

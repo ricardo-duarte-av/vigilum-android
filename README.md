@@ -62,7 +62,8 @@ without FCM.
 Every push builds, lints and tests all variants. A `v*` tag (e.g. `v1.2.0`,
 or `v1.2.0-beta1` for a pre-release) creates a GitHub release with the three
 APKs and their SHA-256 sums. Secrets: `ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` (the key alias is
+`vigilum`),
 `ANDROID_DEBUG_KEYSTORE_BASE64`, `GOOGLE_SERVICES_JSON` (required for tags).
 
 ## License

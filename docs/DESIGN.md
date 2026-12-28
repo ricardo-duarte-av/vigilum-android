@@ -59,7 +59,7 @@ key, so a GitHub user can switch between them as an update.
 
 Signing material lives in `signing/` (gitignored) locally and in GitHub
 secrets for CI: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `ANDROID_DEBUG_KEYSTORE_BASE64`
+`ANDROID_KEY_PASSWORD` (alias `vigilum`), and `ANDROID_DEBUG_KEYSTORE_BASE64`
 for debug. `google-services.json` (both app ids registered in the Firebase
 project) is the `GOOGLE_SERVICES_JSON` secret; without it the play flavor
 builds without FCM.
