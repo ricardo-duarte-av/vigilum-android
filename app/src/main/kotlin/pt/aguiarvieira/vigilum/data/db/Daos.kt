@@ -23,6 +23,8 @@ interface FeedDao {
     @Query("SELECT feedId FROM subscriptions WHERE id IN (:ids)") suspend fun feedIdsOf(ids: List<Long>): List<Long>
     @Query("DELETE FROM subscriptions WHERE id IN (:ids)") suspend fun deleteSubscriptions(ids: List<Long>)
 
+    @Query("SELECT DISTINCT icon FROM subscriptions WHERE icon != ''") suspend fun icons(): List<String>
+
     @Query("DELETE FROM folders") suspend fun clearFolders()
     @Query("DELETE FROM subscriptions") suspend fun clearSubscriptions()
 }

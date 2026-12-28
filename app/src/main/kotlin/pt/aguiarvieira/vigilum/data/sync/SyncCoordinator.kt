@@ -10,6 +10,7 @@ import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.account.Session
 import pt.aguiarvieira.vigilum.account.SessionState
 import pt.aguiarvieira.vigilum.data.Downloads
+import pt.aguiarvieira.vigilum.data.ListLayout
 import pt.aguiarvieira.vigilum.data.SettingsRepository
 import pt.aguiarvieira.vigilum.data.db.DatabaseProvider
 
@@ -22,9 +23,10 @@ interface SyncScheduler {
     fun cancelAll()
 }
 
-/** Prefetches list images for offline reading. */
+/** Prefetches images for offline reading and smooth scrolling. */
 fun interface ImagePrefetcher {
-    suspend fun prefetch(account: Account, paths: List<String>)
+    /** [images] at the size [layout] shows them, and feed [icons]. */
+    suspend fun prefetch(account: Account, images: List<String>, layout: ListLayout, icons: List<String>)
 }
 
 /**
@@ -89,8 +91,11 @@ class SyncCoordinator(
             scheduler.scheduleRetry()
             return false
         }
-        if (settings.settings.first().downloads != Downloads.Off) {
-            runCatching { prefetcher.prefetch(account, db.entries().unreadImages(PREFETCH_LIMIT)) }
+        val s = settings.settings.first()
+        if (s.downloads != Downloads.Off) {
+            runCatching {
+                prefetcher.prefetch(account, db.entries().unreadImages(PREFETCH_LIMIT), s.layout, db.feeds().icons())
+            }
         }
         return true
     }

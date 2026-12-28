@@ -73,7 +73,7 @@ import pt.aguiarvieira.vigilum.ui.common.FeedIcon
 import pt.aguiarvieira.vigilum.ui.common.UnreadDot
 import pt.aguiarvieira.vigilum.ui.common.dayLabel
 import pt.aguiarvieira.vigilum.ui.common.dayOf
-import pt.aguiarvieira.vigilum.ui.common.timeLabel
+import pt.aguiarvieira.vigilum.ui.common.timeFormatter
 import pt.aguiarvieira.vigilum.ui.images.ImageWidth
 import pt.aguiarvieira.vigilum.ui.images.imageUrl
 
@@ -198,6 +198,7 @@ fun ArticlesContent(
         ) {
             val context = LocalContext.current
             val groups = remember(state.items) { state.items.groupBy { dayOf(it.publishedAt) } }
+            val formatTime = remember(context) { timeFormatter(context) }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp),
@@ -214,7 +215,7 @@ fun ArticlesContent(
                     }
                 }
                 for ((day, items) in groups) {
-                    stickyHeader(key = "day-$day") {
+                    stickyHeader(key = "day-$day", contentType = "day") {
                         Text(
                             dayLabel(context, day),
                             style = MaterialTheme.typography.titleSmallEmphasized,
@@ -224,7 +225,11 @@ fun ArticlesContent(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
-                    items(items, key = { it.id }) { item ->
+                    items(
+                        items,
+                        key = { it.id },
+                        contentType = { if (it.image.isEmpty()) "${state.layout}" else "${state.layout}-image" },
+                    ) { item ->
                         SwipeActions(
                             item = item,
                             onToggleRead = { actions.toggleRead(item) },
@@ -233,8 +238,8 @@ fun ArticlesContent(
                         ) {
                             val open = { actions.open(item) }
                             when (state.layout) {
-                                ListLayout.List -> ArticleRow(account, item, selected = item.id == selectedId, onClick = open)
-                                ListLayout.Cards -> ArticleCard(account, item, selected = item.id == selectedId, onClick = open)
+                                ListLayout.List -> ArticleRow(account, item, item.id == selectedId, formatTime, open)
+                                ListLayout.Cards -> ArticleCard(account, item, item.id == selectedId, formatTime, open)
                             }
                         }
                     }
@@ -314,8 +319,7 @@ private fun SwipeActions(
 }
 
 @Composable
-private fun MetaLine(account: Account, item: EntryListItem) {
-    val context = LocalContext.current
+private fun MetaLine(account: Account, item: EntryListItem, formatTime: (Long) -> String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!item.read) UnreadDot()
         FeedIcon(account, item.icon, item.feedTitle, size = 16.dp)
@@ -336,7 +340,7 @@ private fun MetaLine(account: Account, item: EntryListItem) {
                 modifier = Modifier.size(14.dp),
             )
         }
-        Text(timeLabel(context, item.publishedAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(formatTime(item.publishedAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -353,7 +357,7 @@ private fun ArticleTitle(item: EntryListItem, emphasize: Boolean = false) {
 }
 
 @Composable
-private fun ArticleRow(account: Account, item: EntryListItem, selected: Boolean, onClick: () -> Unit) {
+private fun ArticleRow(account: Account, item: EntryListItem, selected: Boolean, formatTime: (Long) -> String, onClick: () -> Unit) {
     val thumb = imageUrl(account, item.image, ImageWidth.THUMB)
     Row(
         Modifier.fillMaxWidth()
@@ -362,7 +366,7 @@ private fun ArticleRow(account: Account, item: EntryListItem, selected: Boolean,
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MetaLine(account, item)
+            MetaLine(account, item, formatTime)
             ArticleTitle(item)
             if (item.summary.isNotBlank()) {
                 Text(
@@ -388,7 +392,7 @@ private fun ArticleRow(account: Account, item: EntryListItem, selected: Boolean,
 }
 
 @Composable
-private fun ArticleCard(account: Account, item: EntryListItem, selected: Boolean, onClick: () -> Unit) {
+private fun ArticleCard(account: Account, item: EntryListItem, selected: Boolean, formatTime: (Long) -> String, onClick: () -> Unit) {
     val image = imageUrl(account, item.image, ImageWidth.CARD)
     Box(Modifier.background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp)) {
         ElevatedCard(
@@ -409,7 +413,7 @@ private fun ArticleCard(account: Account, item: EntryListItem, selected: Boolean
                 )
             }
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MetaLine(account, item)
+                MetaLine(account, item, formatTime)
                 ArticleTitle(item, emphasize = true)
                 if (item.summary.isNotBlank()) {
                     Text(

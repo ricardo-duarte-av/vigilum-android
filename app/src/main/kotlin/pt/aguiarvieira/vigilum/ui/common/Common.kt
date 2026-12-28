@@ -21,28 +21,30 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
 import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.ui.images.ImageWidth
 import pt.aguiarvieira.vigilum.ui.images.imageUrl
 
-/** A feed's icon from the server, or its first letter. */
+/**
+ * A feed's icon from the server over its first letter: the letter shows
+ * until (and unless) the icon loads. No subcomposition, so it is cheap in
+ * scrolling lists.
+ */
 @Composable
 fun FeedIcon(account: Account, icon: String, title: String, size: Dp = 24.dp, modifier: Modifier = Modifier) {
     val url = imageUrl(account, icon, ImageWidth.ICON)
-    val shape = RoundedCornerShape(size / 4)
-    if (url == null) {
-        Letter(title, size, modifier.clip(shape))
-        return
+    Box(modifier.size(size).clip(RoundedCornerShape(size / 4))) {
+        Letter(title, size, Modifier)
+        if (url != null) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size),
+            )
+        }
     }
-    SubcomposeAsyncImage(
-        model = url,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier.size(size).clip(shape),
-        error = { Letter(title, size, Modifier) },
-        loading = { Box(Modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainerHighest)) },
-    )
 }
 
 @Composable

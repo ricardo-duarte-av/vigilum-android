@@ -9,9 +9,12 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
 import coil3.request.CachePolicy
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import pt.aguiarvieira.vigilum.account.Account
+import pt.aguiarvieira.vigilum.data.ListLayout
 import pt.aguiarvieira.vigilum.data.sync.ImagePrefetcher
 
 /** Proxy widths the server serves (see vigilum-web imageproxy.Widths). */
@@ -47,14 +50,22 @@ fun buildImageLoader(context: Context, client: OkHttpClient): ImageLoader = Imag
     .build()
 
 class CoilImagePrefetcher(private val context: Context, private val loader: ImageLoader) : ImagePrefetcher {
-    override suspend fun prefetch(account: Account, paths: List<String>) = withContext(Dispatchers.IO) {
-        for (path in paths) {
-            val url = imageUrl(account, path, ImageWidth.THUMB) ?: continue
-            loader.execute(
-                ImageRequest.Builder(context).data(url)
-                    .memoryCachePolicy(CachePolicy.DISABLED)
-                    .build(),
-            )
+    override suspend fun prefetch(account: Account, images: List<String>, layout: ListLayout, icons: List<String>) =
+        withContext(Dispatchers.IO) {
+            val width = if (layout == ListLayout.Cards) ImageWidth.CARD else ImageWidth.THUMB
+            val urls = icons.mapNotNull { imageUrl(account, it, ImageWidth.ICON) } +
+                images.mapNotNull { imageUrl(account, it, width) }
+            // To the disk cache only; a few at a time.
+            urls.chunked(4).forEach { batch ->
+                coroutineScope {
+                    batch.forEach { url ->
+                        launch {
+                            loader.execute(
+                                ImageRequest.Builder(context).data(url).memoryCachePolicy(CachePolicy.DISABLED).build(),
+                            )
+                        }
+                    }
+                }
+            }
         }
-    }
 }

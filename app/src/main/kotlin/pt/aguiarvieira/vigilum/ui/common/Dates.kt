@@ -25,3 +25,9 @@ fun dayLabel(context: Context, day: LocalDate, today: LocalDate = LocalDate.now(
 
 /** The time of day, in the user's 12/24 h format. */
 fun timeLabel(context: Context, ms: Long): String = DateFormat.getTimeFormat(context).format(ms)
+
+/** A time formatter to reuse across a list's rows. */
+fun timeFormatter(context: Context): (Long) -> String {
+    val format = DateFormat.getTimeFormat(context)
+    return { ms -> format.format(ms) }
+}
