@@ -88,7 +88,8 @@ class PushManager(
         withContext(Dispatchers.IO) { runCatching { api.unregisterPush(account.apiBase) } }
     }
 
-    private suspend fun register(account: Account, choice: PushChoice = currentChoice()) = withContext(Dispatchers.IO) {
+    private suspend fun register(account: Account, choice: PushChoice? = null): Unit = withContext(Dispatchers.IO) {
+        val choice = choice ?: currentChoice()
         if (choice == PushChoice.Off) return@withContext
         val info = runCatching { discovery.discover(account.serverUrl) }.getOrNull() ?: return@withContext
         val project = fcm.projectId
