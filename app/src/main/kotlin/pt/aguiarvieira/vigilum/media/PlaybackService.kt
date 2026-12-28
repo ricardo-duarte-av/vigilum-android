@@ -2,8 +2,10 @@ package pt.aguiarvieira.vigilum.media
 
 import android.app.PendingIntent
 import android.content.Intent
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -21,6 +23,7 @@ import javax.inject.Inject
  * through the app's guarded client, so only from the Vigilum server
  * (which proxies the publisher's file).
  */
+@OptIn(UnstableApi::class) // OkHttpDataSource, to stream through the guarded client
 @AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
     @Inject @BaseClient lateinit var client: OkHttpClient
