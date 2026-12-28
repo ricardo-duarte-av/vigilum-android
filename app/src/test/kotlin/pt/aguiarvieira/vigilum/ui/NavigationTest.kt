@@ -1,45 +1,35 @@
 package pt.aguiarvieira.vigilum.ui
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import org.junit.Rule
+import androidx.navigation3.runtime.NavKey
+import com.google.common.truth.Truth.assertThat
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import pt.aguiarvieira.vigilum.account.Account
-import pt.aguiarvieira.vigilum.ui.navigation.VigilumNavigation
-import pt.aguiarvieira.vigilum.ui.theme.ThemeMode
-import pt.aguiarvieira.vigilum.ui.theme.VigilumTheme
+import pt.aguiarvieira.vigilum.data.Source
+import pt.aguiarvieira.vigilum.ui.navigation.Route
+import pt.aguiarvieira.vigilum.ui.navigation.openEntry
+import pt.aguiarvieira.vigilum.ui.navigation.openSource
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h891dp")
+/** The back stack is Sources, then optionally Articles, then optionally Reader. */
 class NavigationTest {
-    @get:Rule val compose = createComposeRule()
-
-    private val account = Account(
-        id = "a", serverUrl = "https://vigilum.example", apiBase = "https://vigilum.example/api/v1",
-        tokenEndpoint = "https://vigilum.example/oauth/token", revocationEndpoint = "https://vigilum.example/oauth/revoke",
-        userId = 1, email = "me@example.org", name = "Me", createdAt = 0,
-    )
-
     @Test
-    fun phoneShowsOnePaneAndNavigates() {
-        compose.setContent { VigilumTheme(ThemeMode.Black) { VigilumNavigation(account, onSignOut = {}) } }
-        compose.onNodeWithText("Starred").assertIsDisplayed()
-        compose.onNodeWithText("Me · vigilum.example").assertIsDisplayed()
-        compose.onNodeWithText("All articles").performClick()
-        compose.onNodeWithText("All articles").assertIsDisplayed()
-        compose.onNodeWithText("Starred").assertDoesNotExist()
+    fun openingASourceReplacesWhatWasOpen() {
+        val stack = mutableListOf<NavKey>(Route.Sources)
+        stack.openSource(Source.All)
+        assertThat(stack).containsExactly(Route.Sources, Route.Articles(Source.All)).inOrder()
+
+        stack.openEntry(7)
+        stack.openSource(Source.Feed(10, "A"))
+        assertThat(stack).containsExactly(Route.Sources, Route.Articles(Source.Feed(10, "A"))).inOrder()
+
+        // The same source again changes nothing.
+        stack.openSource(Source.Feed(10, "A"))
+        assertThat(stack).hasSize(2)
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h800dp")
-    fun tabletShowsListAndDetailSideBySide() {
-        compose.setContent { VigilumTheme { VigilumNavigation(account, onSignOut = {}) } }
-        compose.onNodeWithText("Starred").assertIsDisplayed()
-        compose.onNodeWithText("Select an article to read it").assertIsDisplayed()
+    fun openingAnArticleReplacesTheOneOpen() {
+        val stack = mutableListOf<NavKey>(Route.Sources, Route.Articles(Source.All))
+        stack.openEntry(1)
+        stack.openEntry(2)
+        assertThat(stack).containsExactly(Route.Sources, Route.Articles(Source.All), Route.Reader(2)).inOrder()
     }
 }

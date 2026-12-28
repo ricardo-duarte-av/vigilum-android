@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import coil3.ImageLoader
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,6 +16,9 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import pt.aguiarvieira.vigilum.BuildConfig
@@ -22,8 +26,17 @@ import pt.aguiarvieira.vigilum.account.AccountRepository
 import pt.aguiarvieira.vigilum.account.EncryptedTokenStore
 import pt.aguiarvieira.vigilum.account.KeystoreSecretBox
 import pt.aguiarvieira.vigilum.account.Session
+import pt.aguiarvieira.vigilum.account.SessionState
 import pt.aguiarvieira.vigilum.account.TokenStore
 import pt.aguiarvieira.vigilum.auth.SignInManager
+import pt.aguiarvieira.vigilum.data.ReaderRepository
+import pt.aguiarvieira.vigilum.data.SettingsRepository
+import pt.aguiarvieira.vigilum.data.db.DatabaseProvider
+import pt.aguiarvieira.vigilum.data.sync.SyncCoordinator
+import pt.aguiarvieira.vigilum.data.sync.SyncEngine
+import pt.aguiarvieira.vigilum.data.sync.WorkManagerSyncScheduler
+import pt.aguiarvieira.vigilum.ui.images.CoilImagePrefetcher
+import pt.aguiarvieira.vigilum.ui.images.buildImageLoader
 import pt.aguiarvieira.vigilum.net.AuthInterceptor
 import pt.aguiarvieira.vigilum.net.Discovery
 import pt.aguiarvieira.vigilum.net.OAuthClient
@@ -39,6 +52,7 @@ import javax.inject.Singleton
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class AccountsStore
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class TokensStore
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class SignInStore
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class SettingsStore
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -127,5 +141,48 @@ object AppModule {
             Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
                 ?: Build.MODEL
         },
+    )
+
+    @Provides @Singleton @SettingsStore
+    fun settingsStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
+
+    @Provides @Singleton
+    fun settings(@SettingsStore store: DataStore<Preferences>) = SettingsRepository(store)
+
+    @Provides @Singleton
+    fun databases(@ApplicationContext context: Context) = DatabaseProvider(context)
+
+    @Provides @Singleton
+    fun syncEngine(api: VigilumApi) = SyncEngine(api)
+
+    /** Images go through the same guarded client: only the account's server. */
+    @Provides @Singleton
+    fun imageLoader(@ApplicationContext context: Context, client: OkHttpClient): ImageLoader = buildImageLoader(context, client)
+
+    @Provides @Singleton
+    fun syncCoordinator(
+        @ApplicationContext context: Context,
+        session: Session,
+        databases: DatabaseProvider,
+        engine: SyncEngine,
+        settings: SettingsRepository,
+        loader: ImageLoader,
+        @ApplicationScope scope: CoroutineScope,
+    ) = SyncCoordinator(
+        session, databases, engine, WorkManagerSyncScheduler(context), settings, CoilImagePrefetcher(context, loader), scope,
+    )
+
+    @Provides @Singleton
+    fun readerRepository(
+        session: Session,
+        databases: DatabaseProvider,
+        coordinator: SyncCoordinator,
+        @ApplicationScope scope: CoroutineScope,
+    ) = ReaderRepository(
+        account = session.state.map { (it as? SessionState.SignedIn)?.account }
+            .stateIn(scope, SharingStarted.Eagerly, session.currentAccount),
+        databases = databases,
+        onLocalChange = coordinator::requestFlush,
     )
 }

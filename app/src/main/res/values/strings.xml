@@ -36,4 +36,48 @@
 
     <string name="signed_in_as">%1$s · %2$s</string>
     <string name="sign_out">Sign out</string>
+    <string name="more_options">More options</string>
+    <string name="back">Back</string>
+
+    <!-- Sources -->
+    <string name="unfiled_feeds">Feeds</string>
+    <string name="expand_folder">Show feeds in %1$s</string>
+    <string name="collapse_folder">Hide feeds in %1$s</string>
+    <string name="no_feeds_title">No feeds yet</string>
+    <string name="no_feeds_text">Subscribe to feeds on the web at %1$s; they appear here at the next sync.</string>
+    <string name="sync_offline">Offline. Showing saved articles.</string>
+    <string name="sync_failed">Could not sync: %1$s</string>
+    <string name="feed_failing">Not updating: %1$s</string>
+    <plurals name="unread_count_description">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+
+    <!-- Articles -->
+    <string name="show_all">Show all articles</string>
+    <string name="show_unread">Show unread only</string>
+    <string name="layout_cards">Show as cards</string>
+    <string name="layout_list">Show as list</string>
+    <string name="mark_all_read">Mark all as read</string>
+    <plurals name="marked_read">
+        <item quantity="one">%d article marked as read</item>
+        <item quantity="other">%d articles marked as read</item>
+    </plurals>
+    <string name="undo">Undo</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="all_caught_up">All caught up</string>
+    <string name="all_caught_up_text">No unread articles here.</string>
+    <string name="no_articles">No articles</string>
+    <string name="no_starred">Star articles to keep them here.</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="star">Star</string>
+    <string name="unstar">Remove star</string>
+    <string name="starred_short">Starred</string>
+
+    <!-- Reader (placeholder until the native reader) -->
+    <string name="open_in_browser">Open in browser</string>
+    <string name="by_author">By %1$s</string>
+    <string name="article_not_found">This article is no longer available.</string>
 </resources>

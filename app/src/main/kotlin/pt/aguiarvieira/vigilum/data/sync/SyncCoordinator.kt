@@ -1,0 +1,112 @@
+package pt.aguiarvieira.vigilum.data.sync
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import pt.aguiarvieira.vigilum.account.Account
+import pt.aguiarvieira.vigilum.account.Session
+import pt.aguiarvieira.vigilum.account.SessionState
+import pt.aguiarvieira.vigilum.data.Downloads
+import pt.aguiarvieira.vigilum.data.SettingsRepository
+import pt.aguiarvieira.vigilum.data.db.DatabaseProvider
+
+/** Background work the coordinator asks for; WorkManager in the app. */
+interface SyncScheduler {
+    /** Periodic sync while signed in. */
+    fun schedulePeriodic()
+    /** A sync once a network is available (the outbox could not be sent). */
+    fun scheduleRetry()
+    fun cancelAll()
+}
+
+/** Prefetches list images for offline reading. */
+fun interface ImagePrefetcher {
+    suspend fun prefetch(account: Account, paths: List<String>)
+}
+
+/**
+ * When to sync: on demand, shortly after local changes, and periodically in
+ * the background. Cleans up an account's data when it signs out.
+ */
+class SyncCoordinator(
+    private val session: Session,
+    private val databases: DatabaseProvider,
+    private val engine: SyncEngine,
+    private val scheduler: SyncScheduler,
+    private val settings: SettingsRepository,
+    private val prefetcher: ImagePrefetcher,
+    private val scope: CoroutineScope,
+    private val flushDelayMs: Long = 1500,
+) {
+    val status: StateFlow<SyncStatus> get() = engine.status
+    private var flushJob: Job? = null
+
+    /** Starts following the session: sync on sign-in, clean up on sign-out. */
+    fun start() {
+        scope.launch {
+            var previous: Account? = null
+            session.state.collect { state ->
+                when (state) {
+                    is SessionState.SignedIn -> if (previous?.id != state.account.id) {
+                        previous = state.account
+                        scheduler.schedulePeriodic()
+                        syncNow()
+                    }
+                    is SessionState.SignedOut -> {
+                        scheduler.cancelAll()
+                        previous?.let { gone -> scope.launch { forget(gone) } }
+                        previous = null
+                    }
+                    SessionState.Loading -> Unit
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes a signed-out account's database once the screens showing it
+     * are gone and no sync is using it.
+     */
+    private suspend fun forget(account: Account) {
+        delay(FORGET_DELAY_MS)
+        engine.exclusive {
+            if (session.currentAccount?.id != account.id) databases.delete(account.id)
+        }
+    }
+
+    /** Syncs now (pull to refresh, app start). */
+    fun syncNow(): Job = scope.launch { sync() }
+
+    /** Syncs on the caller's coroutine; the worker uses this. Returns false on failure. */
+    suspend fun sync(): Boolean {
+        val account = session.currentAccount ?: return true
+        val db = databases.get(account.id)
+        val ok = engine.sync(account, db)
+        if (!ok) {
+            scheduler.scheduleRetry()
+            return false
+        }
+        if (settings.settings.first().downloads != Downloads.Off) {
+            runCatching { prefetcher.prefetch(account, db.entries().unreadImages(PREFETCH_LIMIT)) }
+        }
+        return true
+    }
+
+    /** A read/star change was made: send it soon, coalescing quick taps. */
+    fun requestFlush() {
+        flushJob?.cancel()
+        flushJob = scope.launch {
+            delay(flushDelayMs)
+            val account = session.currentAccount ?: return@launch
+            if (!engine.flush(account, databases.get(account.id))) scheduler.scheduleRetry()
+        }
+    }
+
+    private companion object {
+        const val PREFETCH_LIMIT = 200
+        const val FORGET_DELAY_MS = 3_000L
+    }
+}

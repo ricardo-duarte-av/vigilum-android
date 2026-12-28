@@ -143,6 +143,22 @@ hover states, mouse/trackpad scrolling.
   - *Full* — thumbnails and article images of unread articles.
   Option: only on unmetered networks (default on for *Full*).
 - Local retention: read, unstarred articles older than 14 days are removed.
+- **When it runs** (until push, M5): at start and sign-in, on pull to
+  refresh, 1.5 s after a tap (outbox only, so quick taps are one request),
+  every 30 minutes from WorkManager, and once a network is back after a
+  failure. One sync runs at a time.
+- **Pages are atomic.** Each `/sync` page and its cursor are stored in one
+  transaction, then outbox changes are applied on top again; a tap made
+  while a sync is running is never lost or undone by it.
+- **Refused changes.** The server's 4xx answers (other than 401 and 429) to a
+  queued change drop it rather than block the queue; network errors and 5xx
+  keep it for the next try.
+- **Mark all as read** is queued as its own operation with `up_to` = the
+  server's clock at the last sync (from its `Date` header), not the
+  device's. *Undo* before it is sent cancels it; after, it queues the
+  articles as unread.
+- In an unread-only list, articles read while the list is open stay listed
+  (dimmed) until the next refresh, so the list does not jump.
 
 ### Multiple accounts (later)
 
@@ -206,3 +222,7 @@ One account per install for now, but everything is keyed by account:
 6. **Feeds and settings** — add/organize feeds, OPML, settings, offline
    downloads.
 7. **Polish** — motion, large-screen and keyboard support, Play release.
+
+Done so far: 1–3. Not yet in 3: the medium-width sources drawer (one pane
+until the window is expanded) and per-account image caches (one cache for
+now).

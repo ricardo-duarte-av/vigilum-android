@@ -1,18 +1,11 @@
 package pt.aguiarvieira.vigilum.ui.navigation
 
-import android.net.Uri
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
@@ -28,13 +21,29 @@ import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.Serializable
 import pt.aguiarvieira.vigilum.R
 import pt.aguiarvieira.vigilum.account.Account
+import pt.aguiarvieira.vigilum.data.Source
+import pt.aguiarvieira.vigilum.ui.articles.ArticlesScreen
+import pt.aguiarvieira.vigilum.ui.reader.ReaderScreen
+import pt.aguiarvieira.vigilum.ui.sources.SourcesScreen
 
 /** Where the user is. Keys are saved across process death. */
 @Serializable
 sealed interface Route : NavKey {
     @Serializable data object Sources : Route
-    @Serializable data class Articles(val source: String) : Route
+    @Serializable data class Articles(val source: Source) : Route
     @Serializable data class Reader(val entryId: Long) : Route
+}
+
+/** The back stack is always Sources, then optionally Articles, then optionally Reader. */
+internal fun MutableList<NavKey>.openSource(source: Source) {
+    if (size == 2 && (last() as? Route.Articles)?.source == source) return
+    while (size > 1) removeAt(lastIndex)
+    add(Route.Articles(source))
+}
+
+internal fun MutableList<NavKey>.openEntry(entryId: Long) {
+    if (last() is Route.Reader) removeAt(lastIndex)
+    add(Route.Reader(entryId))
 }
 
 /**
@@ -44,6 +53,10 @@ sealed interface Route : NavKey {
 @Composable
 fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
     val backStack = rememberNavBackStack(Route.Sources)
+    // How many panes fit side by side, as the scene strategy decides.
+    val panes = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo()).maxHorizontalPartitions
+    val currentSource = (backStack.lastOrNull { it is Route.Articles } as? Route.Articles)?.source
+    val currentEntry = (backStack.lastOrNull() as? Route.Reader)?.entryId
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
@@ -53,53 +66,38 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
             rememberViewModelStoreNavEntryDecorator(),
         ),
         entryProvider = entryProvider {
-            entry<Route.Sources>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { EmptyReader() })) {
-                SourcesPlaceholder(account, onSignOut, onOpen = { backStack.add(Route.Articles(it)) })
+            entry<Route.Sources>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Placeholder() })) {
+                SourcesScreen(
+                    account = account,
+                    selected = if (panes > 1) currentSource else null,
+                    onOpen = { backStack.openSource(it) },
+                    onSignOut = onSignOut,
+                )
             }
-            entry<Route.Articles>(metadata = ListDetailSceneStrategy.detailPane()) {
-                Placeholder(it.source)
+            entry<Route.Articles>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
+                ArticlesScreen(
+                    account = account,
+                    source = route.source,
+                    selectedId = if (panes > 1) currentEntry else null,
+                    showBack = panes == 1,
+                    onBack = { backStack.removeLastOrNull() },
+                    onOpen = { backStack.openEntry(it.id) },
+                )
             }
-            entry<Route.Reader>(metadata = ListDetailSceneStrategy.extraPane()) {
-                Placeholder("Article ${it.entryId}")
+            entry<Route.Reader>(metadata = ListDetailSceneStrategy.extraPane()) { route ->
+                ReaderScreen(
+                    account = account,
+                    entryId = route.entryId,
+                    showBack = panes < 3,
+                    onBack = { backStack.removeLastOrNull() },
+                )
             }
         },
     )
 }
 
 @Composable
-private fun SourcesPlaceholder(account: Account, onSignOut: () -> Unit, onOpen: (String) -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                subtitle = {
-                    Text(stringResource(R.string.signed_in_as, account.displayName, Uri.parse(account.serverUrl).host.orEmpty()))
-                },
-                actions = { TextButton(onClick = onSignOut) { Text(stringResource(R.string.sign_out)) } },
-            )
-        },
-    ) { padding ->
-        val sources = listOf(stringResource(R.string.all_articles), stringResource(R.string.starred))
-        LazyColumn(Modifier.padding(padding)) {
-            items(sources) { s ->
-                ListItem(
-                    headlineContent = { Text(s) },
-                    modifier = Modifier.clickable { onOpen(s) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Placeholder(title: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-    }
-}
-
-@Composable
-private fun EmptyReader() {
+private fun Placeholder() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(stringResource(R.string.no_article_selected), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
