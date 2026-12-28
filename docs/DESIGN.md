@@ -119,7 +119,12 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
   it springs back and then changes, its colors fading to read or unread; in
   an unread-only list a row swiped read leaves the list instead.
 - Shared elements: a feed's icon moves from the sources into the feed's
-  header, and an article's image from the list into the reader.
+  header, and an article's image from the list into the reader (only the
+  page shown, not the neighbours composed for paging); a gallery tile
+  expands into the article (container transform). Gallery tiles swipe
+  like rows.
+- Motion: the theme's expressive motion scheme (springs) drives the
+  components, screen changes, shared elements and the cards' color fades.
 - Sticky day headers; pull to refresh; unread-only / all.
 - *Mark all as read* with undo, using the server's `up_to` so articles that
   arrived after the list was shown stay unread.

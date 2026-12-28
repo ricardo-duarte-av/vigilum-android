@@ -69,6 +69,7 @@ import pt.aguiarvieira.vigilum.ui.common.openExternal
 import pt.aguiarvieira.vigilum.ui.common.shareLink
 import pt.aguiarvieira.vigilum.ui.common.timeLabel
 import pt.aguiarvieira.vigilum.ui.common.SharedKeys
+import pt.aguiarvieira.vigilum.ui.common.sharedContainer
 import pt.aguiarvieira.vigilum.ui.common.sharedHero
 import pt.aguiarvieira.vigilum.ui.images.ImageWidth
 import pt.aguiarvieira.vigilum.ui.images.imageUrl
@@ -133,7 +134,10 @@ fun ReaderScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) { index ->
                     val state by viewModel.page(list[index]).collectAsStateWithLifecycle()
-                    ArticlePage(account, state, readerSettings, viewModel.audio, open)
+                    // Only the page shown moves to and from the list; its neighbours, composed
+                    // ahead for paging, stay put.
+                    val shared = index == pager.currentPage
+                    ArticlePage(account, state, readerSettings, viewModel.audio, open, shared)
                 }
             }
             entry?.let { e ->
@@ -189,7 +193,14 @@ private fun ReaderToolbar(
 }
 
 @Composable
-private fun ArticlePage(account: Account, state: PageState, settings: ReaderSettings, player: AudioPlayer, onLink: (String) -> Unit) {
+private fun ArticlePage(
+    account: Account,
+    state: PageState,
+    settings: ReaderSettings,
+    player: AudioPlayer,
+    onLink: (String) -> Unit,
+    shared: Boolean,
+) {
     when (state) {
         PageState.Loading -> Box(Modifier.fillMaxSize())
         PageState.Missing -> EmptyState(stringResource(R.string.article_not_found), null)
@@ -204,7 +215,11 @@ private fun ArticlePage(account: Account, state: PageState, settings: ReaderSett
                 )
             }
             CompositionLocalProvider(LocalArticleAudio provides audio) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(
+                    Modifier.sharedContainer(SharedKeys.entryContainer(e.id), RoundedCornerShape(16.dp), enabled = shared)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
                     LazyColumn(
                         Modifier.widthIn(max = 720.dp).fillMaxWidth(),
                         // Room at the bottom for the floating toolbar.
@@ -230,7 +245,7 @@ private fun ArticlePage(account: Account, state: PageState, settings: ReaderSett
                                         model = hero,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier.sharedHero(SharedKeys.entryImage(e.id)).fillMaxWidth().aspectRatio(16f / 9f)
+                                        modifier = Modifier.sharedHero(SharedKeys.entryImage(e.id), enabled = shared).fillMaxWidth().aspectRatio(16f / 9f)
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                     )

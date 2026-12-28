@@ -50,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -96,6 +95,7 @@ import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
 import pt.aguiarvieira.vigilum.ui.common.SharedKeys
+import pt.aguiarvieira.vigilum.ui.common.sharedContainer
 import pt.aguiarvieira.vigilum.ui.common.sharedHero
 import pt.aguiarvieira.vigilum.ui.common.ImageRatios
 import pt.aguiarvieira.vigilum.ui.common.UnreadDot
@@ -517,7 +517,7 @@ private fun articleCardColors(item: EntryListItem, selected: Boolean): CardColor
             item.read -> c.surfaceContainerHigh
             else -> c.secondaryContainer
         },
-        animationSpec = tween(CARD_FADE_MS),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "card",
     )
     val content by animateColorAsState(
@@ -526,13 +526,12 @@ private fun articleCardColors(item: EntryListItem, selected: Boolean): CardColor
             item.read -> c.onSurface
             else -> c.onSecondaryContainer
         },
-        animationSpec = tween(CARD_FADE_MS),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "card content",
     )
     return CardDefaults.cardColors(containerColor = container, contentColor = content)
 }
 
-private const val CARD_FADE_MS = 450
 
 /** A list row: a compact card, the image on the right. */
 @Composable
@@ -635,7 +634,17 @@ private fun Gallery(
                 Box(Modifier.padding(horizontal = 4.dp)) { DayHeader(day) }
             }
             items(items, key = { it.id }, contentType = { if (it.image.isEmpty()) "text" else "image" }) { item ->
-                GalleryTile(account, item, item.id == selectedId, onClick = { actions.open(item) }, onStar = { actions.toggleStar(item) })
+                SwipeActions(
+                    item = item,
+                    right = state.swipeRight,
+                    left = state.swipeLeft,
+                    unreadOnly = state.unreadOnly,
+                    onToggleRead = { actions.toggleRead(item) },
+                    onToggleStar = { actions.toggleStar(item) },
+                    modifier = Modifier.animateItem(),
+                ) {
+                    GalleryTile(account, item, item.id == selectedId, onClick = { actions.open(item) }, onStar = { actions.toggleStar(item) })
+                }
             }
         }
     }
@@ -650,7 +659,9 @@ private fun GalleryTile(account: Account, item: EntryListItem, selected: Boolean
         Card(
             shape = MaterialTheme.shapes.large,
             colors = articleCardColors(item, selected),
-            modifier = Modifier.fillMaxWidth()
+            // The tile expands into the article.
+            modifier = Modifier.sharedContainer(SharedKeys.entryContainer(item.id), MaterialTheme.shapes.large)
+                .fillMaxWidth()
                 .combinedClickable(onClick = onClick, onLongClick = onStar, onLongClickLabel = starLabel),
         ) {
             if (image == null) {

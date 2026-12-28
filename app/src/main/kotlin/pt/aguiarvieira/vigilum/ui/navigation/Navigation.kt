@@ -9,6 +9,12 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -105,11 +111,23 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
             ArticleNotifications.openRequests.value = null
         }
     }
+    // Screen changes move with the expressive motion scheme's springs.
+    val motion = MaterialTheme.motionScheme
+    val slide = motion.defaultSpatialSpec<IntOffset>()
+    val fade = motion.defaultEffectsSpec<Float>()
     SharedTransitionLayout {
         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
             NavDisplay(
                 backStack = backStack,
                 sharedTransitionScope = this,
+                transitionSpec = {
+                    (slideInHorizontally(slide) { it / 5 } + fadeIn(fade)) togetherWith
+                        (slideOutHorizontally(slide) { -it / 10 } + fadeOut(fade))
+                },
+                popTransitionSpec = {
+                    (slideInHorizontally(slide) { -it / 10 } + fadeIn(fade)) togetherWith
+                        (slideOutHorizontally(slide) { it / 5 } + fadeOut(fade))
+                },
                 onBack = { backStack.removeLastOrNull() },
                 sceneStrategies = listOf(rememberListDetailSceneStrategy()),
                 entryDecorators = listOf(
