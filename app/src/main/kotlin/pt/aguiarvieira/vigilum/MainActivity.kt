@@ -34,8 +34,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handle(intent)
+        val themes = settings.settings.map { it.theme }
         setContent {
-            val theme by settings.settings.map { it.theme }.collectAsStateWithLifecycle(ThemeMode.System)
+            val theme by themes.collectAsStateWithLifecycle(ThemeMode.System)
             VigilumTheme(theme) {
                 AppRoot()
             }
