@@ -1,0 +1,195 @@
+# Vigilum for Android — design
+
+Android client for a [Vigilum](https://github.com/ricardo-duarte-av/vigilum-web)
+server: a feed reader that works offline, gets encrypted push notifications,
+and only ever talks to the user's own Vigilum server.
+
+## 1. Principles
+
+1. **Reading first.** The article list and the reader get the care; settings
+   and feed management stay out of the way.
+2. **Offline first.** The UI reads only from the local database. The network
+   fills the database in the background; screens never wait on it.
+3. **Battery.** Notifications are built from the push payload alone (no API
+   call). Sync is incremental and batched; no polling when push works.
+4. **Private by construction.** The app's single HTTP client refuses every
+   host except the signed-in Vigilum server; the image loader uses that
+   client. Article images, thumbnails and icons come from the server's image
+   proxy. The only way out to a website is the user tapping *Open in
+   browser* (Custom Tab) or playing an embedded video.
+
+## 2. Platform and stack
+
+- **minSdk 31** (Android 12), target/compile the latest SDK. Visual features
+  of newer Android versions are used when present (checked at runtime).
+- Kotlin, Jetpack Compose, **Material 3 Expressive** (dynamic color, motion
+  scheme, expressive components), **Navigation 3** with Material 3 adaptive
+  scenes, Media3 for audio/video enclosures.
+- Room (database), DataStore (settings), WorkManager (sync, outbox, downloads),
+  OkHttp + kotlinx.serialization (API), Coil 3 on the same OkHttp client
+  (images), jsoup (article HTML → native blocks), Hilt (DI), Custom Tabs.
+- Latest stable versions of everything; an alpha only where a specific
+  component needs it.
+
+## 3. Builds and distribution
+
+Two product flavors × two build types:
+
+| Flavor | Push | Google libraries |
+|---|---|---|
+| `play` | FCM, UnifiedPush, polling | Firebase Messaging |
+| `foss` | UnifiedPush, polling | none |
+
+| Build type | App id | Signed with |
+|---|---|---|
+| `debug` | `pt.aguiarvieira.vigilum.debug` | fixed debug keystore (CI secret) so updates install over each other |
+| `release` | `pt.aguiarvieira.vigilum` | Vigilum release keystore (CI secret) |
+
+Every GitHub release (from a `v*` tag) carries three APKs:
+
+- `vigilum-<version>-debug.apk` — play flavor, debug build
+- `vigilum-<version>-release.apk` — play flavor, release build
+- `vigilum-<version>-release-foss.apk` — foss flavor, release build
+
+The Play Store build is the play/release variant as an AAB, **re-signed by
+Google** (Play App Signing). So GitHub and Play APKs have different
+signatures and cannot update each other: Obtainium users stay on GitHub,
+Play users on Play. `release` and `release-foss` share the app id and the
+key, so a GitHub user can switch between them as an update.
+
+Signing material lives in `signing/` (gitignored) locally and in GitHub
+secrets for CI: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `ANDROID_DEBUG_KEYSTORE_BASE64`
+for debug. `google-services.json` (both app ids registered in the Firebase
+project) is the `GOOGLE_SERVICES_JSON` secret; without it the play flavor
+builds without FCM.
+
+## 4. Screens and adaptive layout
+
+Three levels: **Sources** (All, Starred, folders, feeds, with unread counts) →
+**Article list** → **Reader**.
+
+| Window width | Layout |
+|---|---|
+| Compact (phone) | One pane, stacked; predictive back between levels. |
+| Medium (foldable, small tablet) | List + reader side by side; sources in a modal drawer. |
+| Expanded (tablet, landscape) | Sources + list + reader. |
+
+Navigation 3 keeps one back stack; list-detail scenes decide how many
+entries are shown at once, so rotating or unfolding keeps the user's place.
+
+### Article list
+
+- **List** or **card** layout (as on the web), thumbnails from the proxy at
+  the width the layout needs.
+- Swipe actions (configurable): toggle read, star.
+- Sticky day headers; pull to refresh; unread-only / all.
+- *Mark all as read* with undo, using the server's `up_to` so articles that
+  arrived after the list was shown stay unread.
+- Optional mark-as-read on scroll (off by default).
+
+### Reader
+
+- Horizontal pager across the current list; opening an article marks it read.
+- Bottom app bar: star, keep unread, share, *Open in browser* (Custom Tab).
+- Typography settings: size, serif/sans, line width (tablets), theme
+  (system / light / dark / black).
+- **Native rendering.** The server already sanitizes the HTML and rewrites
+  images to `/img/…`. The app parses it with jsoup into blocks — paragraphs
+  (with links, emphasis, inline code), headings, lists, quotes, code,
+  images with captions, tables, rules — rendered as Compose text and images.
+  No WebView, no JavaScript. Embeds (YouTube/Vimeo iframes, video, audio)
+  become cards with a proxied poster; audio/video enclosures play in-app
+  with Media3 from the server URL only when the user presses play, iframe
+  embeds open externally.
+
+### Feeds
+
+Add by URL (the server discovers feeds and may offer choices), *Share to
+Vigilum* from a browser, folders, rename, per-feed notifications, OPML import
+and export via the system file picker.
+
+### Large screens and input
+
+Keyboard shortcuts (j/k next/previous, s star, m read, o open, r refresh),
+hover states, mouse/trackpad scrolling.
+
+## 5. Data and sync
+
+- **Room is the single source of truth.** Screens observe flows from it.
+- **Sync** calls `/api/v1/sync` with the stored cursor: at start, on pull to
+  refresh, on push, and from periodic work when polling. A full sync
+  replaces the cache; incremental syncs upsert and apply deletions.
+- **Outbox.** Read/star changes apply to Room at once and are queued; a
+  worker sends them in batches (`PATCH /api/v1/entries`) when online. They
+  are idempotent, so retries are safe. A sync never overwrites a change still
+  in the outbox.
+- **Offline downloads** (user setting):
+  - *Off* — text only; images load when shown.
+  - *Light* (default) — thumbnails of unread articles.
+  - *Full* — thumbnails and article images of unread articles.
+  Option: only on unmetered networks (default on for *Full*).
+- Local retention: read, unstarred articles older than 14 days are removed.
+
+### Multiple accounts (later)
+
+One account per install for now, but everything is keyed by account:
+
+- an account registry (DataStore) lists accounts (server URL, user id,
+  display name) and the current one;
+- each account has its own Room database file, settings DataStore, token
+  store, image cache directory and push registration;
+- the DI graph exposes an `AccountScope`, so adding a second account later is
+  a registry entry plus an account switcher, not a data migration.
+
+## 6. Sign-in
+
+1. User enters the server address; the app reads `/.well-known/vigilum`.
+   - `http://` addresses are allowed with a clear warning (tokens and
+     articles are sent unencrypted). Cleartext is permitted at runtime only
+     for the configured server.
+2. A Custom Tab opens `/oauth/authorize` (authorization code + PKCE S256,
+   `device_name` = device model). The user signs in with password or SSO.
+3. The redirect `pt.aguiarvieira.vigilum[.debug]:/oauth/callback` returns
+   to the app, which exchanges the code at `/oauth/token`.
+4. Tokens are encrypted with an Android Keystore AES key. The access token is
+   refreshed on 401 (single flight); a rejected refresh token signs the
+   account out and returns to sign-in.
+
+## 7. Notifications
+
+- On sign-in (and when the push method changes) the app creates a P-256 key
+  pair in the Android Keystore and a random 16-byte auth secret, and
+  registers them with the FCM token or UnifiedPush endpoint (`PUT /push`).
+- Push messages are decrypted on the device (RFC 8291, aes128gcm): ECDH with
+  the Keystore key, HKDF, AES-GCM — platform crypto only.
+- Method, chosen automatically and changeable in settings:
+  FCM if the server advertises the same Firebase project as the app → else
+  UnifiedPush if a distributor is installed → else polling (15 min / 30 min /
+  1 h / 6 h / off).
+- One notification per article, grouped per feed with a summary; picture
+  from the proxy at the size the notification needs; actions *Mark read*,
+  *Star*, *Open*. Tapping opens the article in the app.
+- Channels: *New articles*, *Sync problems*.
+
+## 8. Testing and CI
+
+- Unit tests: API client against MockWebServer, sync and outbox logic, HTML →
+  blocks parser, Web Push decryption against the RFC 8291 test vector.
+- UI tests for the main flows (Compose testing, Robolectric where possible).
+- CI on every push: lint, unit tests, build all variants. On `v*` tags:
+  build the three APKs, sign, and create a GitHub release with them and
+  their SHA-256 sums.
+
+## 9. Milestones
+
+1. **Scaffold** — Gradle, flavors, signing, CI and releases, theme, empty
+   adaptive navigation.
+2. **Sign-in** — server address, well-known, OAuth + PKCE, token storage,
+   authenticated client with refresh.
+3. **Sync and list** — Room, sync, sources and article list, outbox.
+4. **Reader** — native HTML rendering, pager, media.
+5. **Push** — keys, FCM, UnifiedPush, polling, notifications.
+6. **Feeds and settings** — add/organize feeds, OPML, settings, offline
+   downloads.
+7. **Polish** — motion, large-screen and keyboard support, Play release.

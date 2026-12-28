@@ -12,6 +12,7 @@
 
 # Package Files #
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.war
 *.nar
 *.ear
@@ -42,3 +43,6 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+
+# Firebase config: written by CI from the GOOGLE_SERVICES_JSON secret
+app/src/play/google-services.json

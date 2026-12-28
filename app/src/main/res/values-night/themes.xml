@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Vigilum" parent="android:Theme.Material.NoActionBar" />
+</resources>

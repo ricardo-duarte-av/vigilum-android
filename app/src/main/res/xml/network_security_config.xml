@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is allowed because self-hosted servers may not have TLS (the app
+  warns the user). The app's HTTP client refuses every host except the
+  signed-in Vigilum server, so this does not open other cleartext traffic.
+  User-installed CAs are trusted so servers with a private CA work.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration,AcceptsUserCertificates">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
