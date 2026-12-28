@@ -7,6 +7,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
+import pt.aguiarvieira.vigilum.data.sync.LiveUpdates
 import pt.aguiarvieira.vigilum.data.sync.SyncCoordinator
 import javax.inject.Inject
 
@@ -15,6 +16,7 @@ class VigilumApp : Application(), Configuration.Provider, SingletonImageLoader.F
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var syncCoordinator: SyncCoordinator
     @Inject lateinit var imageLoader: ImageLoader
+    @Inject lateinit var liveUpdates: LiveUpdates
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -24,5 +26,6 @@ class VigilumApp : Application(), Configuration.Provider, SingletonImageLoader.F
     override fun onCreate() {
         super.onCreate()
         syncCoordinator.start()
+        liveUpdates.start()
     }
 }

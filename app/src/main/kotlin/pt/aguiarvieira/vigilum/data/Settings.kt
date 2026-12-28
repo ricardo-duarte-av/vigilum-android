@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -25,7 +26,20 @@ data class AppSettings(
     val layout: ListLayout = ListLayout.List,
     val unreadOnly: Boolean = true,
     val downloads: Downloads = Downloads.Light,
+    val reader: ReaderSettings = ReaderSettings(),
 )
+
+/** How articles are typeset. */
+data class ReaderSettings(
+    /** Multiplies the body text size, [MIN_SCALE]..[MAX_SCALE]. */
+    val textScale: Float = 1f,
+    val serif: Boolean = false,
+) {
+    companion object {
+        const val MIN_SCALE = 0.8f
+        const val MAX_SCALE = 1.6f
+    }
+}
 
 /** Device settings, shared by all accounts. */
 class SettingsRepository(private val store: DataStore<Preferences>) {
@@ -34,16 +48,26 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             layout = p[LAYOUT]?.let { runCatching { ListLayout.valueOf(it) }.getOrNull() } ?: ListLayout.List,
             unreadOnly = p[UNREAD_ONLY] ?: true,
             downloads = p[DOWNLOADS]?.let { runCatching { Downloads.valueOf(it) }.getOrNull() } ?: Downloads.Light,
+            reader = ReaderSettings(
+                textScale = (p[TEXT_SCALE] ?: 1f).coerceIn(ReaderSettings.MIN_SCALE, ReaderSettings.MAX_SCALE),
+                serif = p[SERIF] ?: false,
+            ),
         )
     }.distinctUntilChanged()
 
     suspend fun setLayout(layout: ListLayout) = store.edit { it[LAYOUT] = layout.name }
     suspend fun setUnreadOnly(unreadOnly: Boolean) = store.edit { it[UNREAD_ONLY] = unreadOnly }
     suspend fun setDownloads(downloads: Downloads) = store.edit { it[DOWNLOADS] = downloads.name }
+    suspend fun setReader(reader: ReaderSettings) = store.edit {
+        it[TEXT_SCALE] = reader.textScale.coerceIn(ReaderSettings.MIN_SCALE, ReaderSettings.MAX_SCALE)
+        it[SERIF] = reader.serif
+    }
 
     private companion object {
         val LAYOUT = stringPreferencesKey("layout")
         val UNREAD_ONLY = booleanPreferencesKey("unread_only")
         val DOWNLOADS = stringPreferencesKey("downloads")
+        val TEXT_SCALE = floatPreferencesKey("reader_text_scale")
+        val SERIF = booleanPreferencesKey("reader_serif")
     }
 }

@@ -7,57 +7,140 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.jsoup.Jsoup
 import pt.aguiarvieira.vigilum.data.ReaderRepository
+import pt.aguiarvieira.vigilum.data.ReaderSettings
+import pt.aguiarvieira.vigilum.data.SettingsRepository
+import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryEntity
+import pt.aguiarvieira.vigilum.reader.ArticleParser
+import pt.aguiarvieira.vigilum.reader.Block
+import pt.aguiarvieira.vigilum.reader.MediaKind
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
-sealed interface ReaderUiState {
-    data object Loading : ReaderUiState
-    data object Missing : ReaderUiState
-    data class Ready(val entry: EntryEntity, val paragraphs: List<String>) : ReaderUiState
+/** One article, ready to show. */
+sealed interface PageState {
+    data object Loading : PageState
+    data object Missing : PageState
+    data class Ready(val entry: EntryEntity, val blocks: List<Block>, val showHero: Boolean) : PageState
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = ReaderViewModel.Factory::class)
 class ReaderViewModel @AssistedInject constructor(
     @Assisted private val entryId: Long,
+    @Assisted private val source: Source?,
     private val repository: ReaderRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(entryId: Long): ReaderViewModel
+        fun create(entryId: Long, source: Source?): ReaderViewModel
     }
 
-    val state: StateFlow<ReaderUiState> = repository.entry(entryId)
-        .map { e -> if (e == null) ReaderUiState.Missing else ReaderUiState.Ready(e, paragraphs(e)) }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderUiState.Loading)
+    /** What the pager pages through; fixed when the reader opens. */
+    val ids: StateFlow<List<Long>?> = MutableStateFlow<List<Long>?>(null).also { ids ->
+        viewModelScope.launch {
+            ids.value = if (source == null) {
+                listOf(entryId)
+            } else {
+                val unreadOnly = settings.settings.first().unreadOnly && source != Source.Starred
+                repository.pagerIds(source, unreadOnly, include = entryId)
+            }
+        }
+    }
+
+    val initialId: Long get() = entryId
+
+    private val current = MutableStateFlow(entryId)
+    val currentId: StateFlow<Long> = current
+
+    /** The article on screen, for the toolbar. */
+    val entry: StateFlow<EntryEntity?> = current.flatMapLatest { repository.entry(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val readerSettings: StateFlow<ReaderSettings> = settings.settings.map { it.reader }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderSettings())
+
+    private val pages = HashMap<Long, StateFlow<PageState>>()
+
+    /** An article's page; parsed again only when its content changes. */
+    fun page(id: Long): StateFlow<PageState> = pages.getOrPut(id) {
+        val entry = repository.entry(id)
+        val blocks = entry.map { it?.content to it?.url }.distinctUntilChanged()
+            .map { (content, url) -> ArticleParser.parse(content.orEmpty(), url) }
+            .flowOn(Dispatchers.Default)
+        combine(entry, blocks) { e, b -> if (e == null) PageState.Missing else ready(e, b) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PageState.Loading)
+    }
+
+    private val markedRead = HashSet<Long>()
+
+    /** The user settled on [id]: it is the current article, and read. */
+    fun shown(id: Long) {
+        current.value = id
+        if (!markedRead.add(id)) return
+        viewModelScope.launch {
+            val e = repository.entry(id).first() ?: return@launch
+            if (!e.read) repository.setRead(listOf(id), true)
+        }
+    }
 
     fun toggleStar() {
-        val e = (state.value as? ReaderUiState.Ready)?.entry ?: return
+        val e = entry.value ?: return
         viewModelScope.launch { repository.setStarred(e.id, !e.starred) }
     }
 
     fun toggleRead() {
-        val e = (state.value as? ReaderUiState.Ready)?.entry ?: return
+        val e = entry.value ?: return
         viewModelScope.launch { repository.setRead(listOf(e.id), !e.read) }
     }
 
+    fun setReaderSettings(value: ReaderSettings) {
+        viewModelScope.launch { settings.setReader(value) }
+    }
+
     private companion object {
-        /** Plain text blocks of the article; the native reader (M4) replaces this. */
-        fun paragraphs(e: EntryEntity): List<String> {
-            val html = e.content ?: return listOfNotNull(e.summary.takeIf { it.isNotBlank() })
-            val body = Jsoup.parse(html).body()
-            val blocks = body.select("p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, figcaption")
-                .filter { el -> el.parents().none { it.tagName() in setOf("li", "blockquote") && it != body } }
-                .map { it.text().trim() }
-                .filter { it.isNotEmpty() }
-            return blocks.ifEmpty { listOfNotNull(body.text().trim().takeIf { it.isNotEmpty() }) }
+        val json = Json { ignoreUnknownKeys = true }
+
+        fun ready(e: EntryEntity, parsed: List<Block>): PageState.Ready {
+            val blocks = parsed + enclosures(e, parsed)
+            // Show the list image on top unless the article starts with it.
+            val first = blocks.firstOrNull { it is Block.Image } as? Block.Image
+            val showHero = e.image.isNotEmpty() && (first == null || first.src.substringBefore('?') != e.image.substringBefore('?'))
+            return PageState.Ready(e, blocks, showHero)
+        }
+
+        /** Podcast and video enclosures not already in the article. */
+        fun enclosures(e: EntryEntity, blocks: List<Block>): List<Block> {
+            val inBody = blocks.filterIsInstance<Block.Media>().map { it.url }.toSet()
+            val list = runCatching { json.parseToJsonElement(e.enclosures) as kotlinx.serialization.json.JsonArray }
+                .getOrNull() ?: return emptyList()
+            return list.mapNotNull { el ->
+                val o = el.jsonObject
+                val url = o["url"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val type = o["type"]?.jsonPrimitive?.content.orEmpty()
+                val kind = when {
+                    type.startsWith("audio/") -> MediaKind.Audio
+                    type.startsWith("video/") -> MediaKind.Video
+                    else -> return@mapNotNull null
+                }
+                if (url in inBody || !(url.startsWith("https://") || url.startsWith("http://"))) null else Block.Media(kind, url)
+            }
         }
     }
 }

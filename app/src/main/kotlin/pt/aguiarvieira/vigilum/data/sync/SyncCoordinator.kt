@@ -3,7 +3,9 @@ package pt.aguiarvieira.vigilum.data.sync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import pt.aguiarvieira.vigilum.account.Account
@@ -44,7 +46,13 @@ class SyncCoordinator(
     private val flushDelayMs: Long = 1500,
 ) {
     val status: StateFlow<SyncStatus> get() = engine.status
-    private var flushJob: Job? = null
+
+    private val _refreshing = MutableStateFlow(false)
+    /** A sync the user asked for (pull to refresh) is running. */
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    @Volatile private var flushJob: Job? = null
+    @Volatile private var soonJob: Job? = null
 
     /** Starts following the session: sync on sign-in, clean up on sign-out. */
     fun start() {
@@ -79,8 +87,27 @@ class SyncCoordinator(
         }
     }
 
-    /** Syncs now (pull to refresh, app start). */
+    /** Syncs now (app start, sign-in). */
     fun syncNow(): Job = scope.launch { sync() }
+
+    /** Pull to refresh: like [syncNow], and shows the refresh indicator. */
+    fun refresh(): Job = scope.launch {
+        _refreshing.value = true
+        try {
+            sync()
+        } finally {
+            _refreshing.value = false
+        }
+    }
+
+    /** The server said something changed: sync shortly, once for a burst. */
+    fun syncSoon() {
+        soonJob?.cancel()
+        soonJob = scope.launch {
+            delay(SOON_DELAY_MS)
+            sync()
+        }
+    }
 
     /** Syncs on the caller's coroutine; the worker uses this. Returns false on failure. */
     suspend fun sync(): Boolean {
@@ -113,5 +140,6 @@ class SyncCoordinator(
     private companion object {
         const val PREFETCH_LIMIT = 200
         const val FORGET_DELAY_MS = 3_000L
+        const val SOON_DELAY_MS = 800L
     }
 }

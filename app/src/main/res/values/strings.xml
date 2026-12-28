@@ -76,7 +76,20 @@
     <string name="unstar">Remove star</string>
     <string name="starred_short">Starred</string>
 
-    <!-- Reader (placeholder until the native reader) -->
+    <!-- Reader -->
+    <string name="keep_unread">Keep unread</string>
+    <string name="share">Share</string>
+    <string name="text_settings">Text</string>
+    <string name="text_size">Size</string>
+    <string name="text_sample">The quick brown fox jumps over the lazy dog.</string>
+    <string name="font">Font</string>
+    <string name="font_sans">Sans serif</string>
+    <string name="font_serif">Serif</string>
+    <string name="media_video">Video</string>
+    <string name="media_audio">Audio</string>
+    <string name="media_youtube">YouTube video</string>
+    <string name="media_vimeo">Vimeo video</string>
+    <string name="media_opens">Opens %1$s</string>
     <string name="open_in_browser">Open in browser</string>
     <string name="by_author">By %1$s</string>
     <string name="article_not_found">This article is no longer available.</string>

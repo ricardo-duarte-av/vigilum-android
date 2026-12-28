@@ -103,18 +103,20 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
 
 ### Reader
 
-- Horizontal pager across the current list; opening an article marks it read.
-- Bottom app bar: star, keep unread, share, *Open in browser* (Custom Tab).
-- Typography settings: size, serif/sans, line width (tablets), theme
-  (system / light / dark / black).
+- Horizontal pager across the list it was opened from (unread only if the
+  list was); an article is marked read when the pager settles on it.
+- Floating toolbar: star, keep unread, share, *Open in browser* (Custom Tab).
+- Typography settings: text size and serif/sans (line width is capped at
+  720 dp on tablets; the theme setting comes with the settings screen).
 - **Native rendering.** The server already sanitizes the HTML and rewrites
   images to `/img/…`. The app parses it with jsoup into blocks — paragraphs
   (with links, emphasis, inline code), headings, lists, quotes, code,
   images with captions, tables, rules — rendered as Compose text and images.
   No WebView, no JavaScript. Embeds (YouTube/Vimeo iframes, video, audio)
-  become cards with a proxied poster; audio/video enclosures play in-app
-  with Media3 from the server URL only when the user presses play, iframe
-  embeds open externally.
+  become cards with a proxied poster that open externally when tapped, as
+  do audio/video enclosures. Playing them in-app with Media3 needs the
+  server to proxy media first (later), since the app never fetches from
+  other sites. Tracking pixels and non-proxied images are dropped.
 
 ### Feeds
 
@@ -147,6 +149,12 @@ hover states, mouse/trackpad scrolling.
   refresh, 1.5 s after a tap (outbox only, so quick taps are one request),
   every 30 minutes from WorkManager, and once a network is back after a
   failure. One sync runs at a time.
+- **Live updates** while the app is visible: it follows the server's
+  `GET /api/v1/events` stream (Server-Sent Events, read with OkHttp) and
+  answers each event, and each (re)connect, with an incremental sync 0.8 s
+  later (bursts coalesce). It reconnects at once when the server ends the
+  stream and backs off from 5 s to 5 minutes on errors; in the background
+  it disconnects. Only pull to refresh shows the refresh indicator.
 - **Pages are atomic.** Each `/sync` page and its cursor are stored in one
   transaction, then outbox changes are applied on top again; a tap made
   while a sync is running is never lost or undone by it.
@@ -223,6 +231,8 @@ One account per install for now, but everything is keyed by account:
    downloads.
 7. **Polish** — motion, large-screen and keyboard support, Play release.
 
-Done so far: 1–3. Not yet in 3: the medium-width sources drawer (one pane
+Done so far: 1–4 (4: native reader, pager, text settings, media as
+external cards; in-app playback needs a server-side media proxy, since the
+app never contacts other sites). Live updates came with 4. Not yet in 3: the medium-width sources drawer (one pane
 until the window is expanded) and per-account image caches (one cache for
 now).

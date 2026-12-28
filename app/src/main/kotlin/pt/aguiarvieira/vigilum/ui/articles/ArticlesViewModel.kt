@@ -23,7 +23,6 @@ import pt.aguiarvieira.vigilum.data.SettingsRepository
 import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.data.sync.SyncCoordinator
-import pt.aguiarvieira.vigilum.data.sync.SyncStatus
 
 data class ArticlesUiState(
     val loaded: Boolean = false,
@@ -60,14 +59,14 @@ class ArticlesViewModel @AssistedInject constructor(
     private val entries: Flow<List<EntryListItem>> = repository.entries(source, unreadOnly = false)
 
     val state: StateFlow<ArticlesUiState> =
-        combine(entries, settings.settings, kept, coordinator.status) { all, s, kept, status ->
+        combine(entries, settings.settings, kept, coordinator.refreshing) { all, s, kept, refreshing ->
             val unreadOnly = s.unreadOnly && source != Source.Starred
             ArticlesUiState(
                 loaded = true,
                 items = if (unreadOnly) all.filter { !it.read || it.id in kept } else all,
                 layout = s.layout,
                 unreadOnly = unreadOnly,
-                refreshing = status is SyncStatus.Running,
+                refreshing = refreshing,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ArticlesUiState())
 
@@ -103,7 +102,7 @@ class ArticlesViewModel @AssistedInject constructor(
 
     fun refresh() {
         kept.value = emptySet()
-        coordinator.syncNow()
+        coordinator.refresh()
     }
 
     fun setUnreadOnly(unreadOnly: Boolean) {

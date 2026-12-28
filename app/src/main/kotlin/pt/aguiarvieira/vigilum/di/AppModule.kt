@@ -17,11 +17,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import pt.aguiarvieira.vigilum.BuildConfig
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.account.AccountRepository
 import pt.aguiarvieira.vigilum.account.EncryptedTokenStore
 import pt.aguiarvieira.vigilum.account.KeystoreSecretBox
@@ -33,6 +37,7 @@ import pt.aguiarvieira.vigilum.data.ReaderRepository
 import pt.aguiarvieira.vigilum.data.SettingsRepository
 import pt.aguiarvieira.vigilum.data.db.DatabaseProvider
 import pt.aguiarvieira.vigilum.data.sync.SyncCoordinator
+import pt.aguiarvieira.vigilum.data.sync.LiveUpdates
 import pt.aguiarvieira.vigilum.data.sync.SyncEngine
 import pt.aguiarvieira.vigilum.data.sync.WorkManagerSyncScheduler
 import pt.aguiarvieira.vigilum.ui.images.CoilImagePrefetcher
@@ -53,6 +58,9 @@ import javax.inject.Singleton
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class TokensStore
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class SignInStore
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class SettingsStore
+
+/** The signed-in account, or null (a class, so Dagger needs no generic binding). */
+class CurrentAccount(val flow: StateFlow<Account?>)
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -174,15 +182,29 @@ object AppModule {
     )
 
     @Provides @Singleton
-    fun readerRepository(
-        session: Session,
-        databases: DatabaseProvider,
+    fun currentAccount(session: Session, @ApplicationScope scope: CoroutineScope) = CurrentAccount(
+        session.state.map { (it as? SessionState.SignedIn)?.account }
+            .stateIn(scope, SharingStarted.Eagerly, session.currentAccount),
+    )
+
+    @Provides @Singleton
+    fun readerRepository(account: CurrentAccount, databases: DatabaseProvider, coordinator: SyncCoordinator) =
+        ReaderRepository(account = account.flow, databases = databases, onLocalChange = coordinator::requestFlush)
+
+    /** The server's event stream while the app is visible. */
+    @Provides @Singleton
+    fun liveUpdates(
+        client: OkHttpClient,
+        account: CurrentAccount,
         coordinator: SyncCoordinator,
         @ApplicationScope scope: CoroutineScope,
-    ) = ReaderRepository(
-        account = session.state.map { (it as? SessionState.SignedIn)?.account }
-            .stateIn(scope, SharingStarted.Eagerly, session.currentAccount),
-        databases = databases,
-        onLocalChange = coordinator::requestFlush,
+    ) = LiveUpdates(
+        // Heartbeats come every 25 s.
+        client = client.newBuilder().readTimeout(70, TimeUnit.SECONDS).build(),
+        account = account.flow,
+        foreground = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
+            .map { it.isAtLeast(Lifecycle.State.STARTED) },
+        scope = scope,
+        onChange = coordinator::syncSoon,
     )
 }

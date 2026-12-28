@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -92,6 +93,16 @@ class ReaderRepository(
             is Source.Folder -> dao.byFolder(source.id, unreadOnly)
             is Source.Feed -> dao.byFeed(source.feedId, unreadOnly)
         }
+    }
+
+    /**
+     * The articles a reader pages through when opened from [source]: the
+     * list's order, unread ones only if [unreadOnly], always with [include].
+     */
+    suspend fun pagerIds(source: Source, unreadOnly: Boolean, include: Long): List<Long> {
+        val all = entries(source, unreadOnly = false).first()
+        val ids = all.filter { !unreadOnly || !it.read || it.id == include }.map { it.id }
+        return if (include in ids) ids else listOf(include) + ids
     }
 
     fun entry(id: Long): Flow<EntryEntity?> = db.flatMapLatest { it?.entries()?.entry(id) ?: flowOf(null) }

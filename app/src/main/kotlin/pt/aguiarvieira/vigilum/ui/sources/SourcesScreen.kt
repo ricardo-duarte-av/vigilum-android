@@ -85,7 +85,7 @@ fun SourcesContent(
         val overview = state.overview
         val running = state.status is SyncStatus.Running
         PullToRefreshBox(
-            isRefreshing = running && overview?.isEmpty == false,
+            isRefreshing = state.refreshing && overview?.isEmpty == false,
             onRefresh = onRefresh,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {

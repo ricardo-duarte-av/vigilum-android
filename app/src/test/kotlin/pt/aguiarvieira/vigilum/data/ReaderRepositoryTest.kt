@@ -105,6 +105,17 @@ class ReaderRepositoryTest {
     }
 
     @Test
+    fun theReaderPagesThroughItsList() = runTest {
+        // Newest first; unread only keeps the one opened even though it is read now.
+        repo.setRead(listOf(2), true)
+        assertThat(repo.pagerIds(Source.All, unreadOnly = true, include = 2)).containsExactly(3L, 2L, 1L).inOrder()
+        assertThat(repo.pagerIds(Source.All, unreadOnly = true, include = 3)).containsExactly(3L, 1L).inOrder()
+        assertThat(repo.pagerIds(Source.Feed(10, "A"), unreadOnly = false, include = 1)).containsExactly(2L, 1L).inOrder()
+        // Opened from somewhere the list no longer has it: it still comes first.
+        assertThat(repo.pagerIds(Source.Starred, unreadOnly = false, include = 1)).containsExactly(1L, 4L).inOrder()
+    }
+
+    @Test
     fun signedOutDoesNothing() = runTest {
         account.value = null
         repo.setRead(listOf(1), true)

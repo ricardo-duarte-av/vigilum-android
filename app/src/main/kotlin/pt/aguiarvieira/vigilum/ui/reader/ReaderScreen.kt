@@ -3,33 +3,51 @@ package pt.aguiarvieira.vigilum.ui.reader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,10 +56,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import pt.aguiarvieira.vigilum.R
 import pt.aguiarvieira.vigilum.account.Account
+import pt.aguiarvieira.vigilum.data.ReaderSettings
+import pt.aguiarvieira.vigilum.data.Source
+import pt.aguiarvieira.vigilum.data.db.EntryEntity
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
 import pt.aguiarvieira.vigilum.ui.common.dayLabel
 import pt.aguiarvieira.vigilum.ui.common.dayOf
+import pt.aguiarvieira.vigilum.ui.common.openExternal
+import pt.aguiarvieira.vigilum.ui.common.shareLink
 import pt.aguiarvieira.vigilum.ui.common.timeLabel
 import pt.aguiarvieira.vigilum.ui.images.ImageWidth
 import pt.aguiarvieira.vigilum.ui.images.imageUrl
@@ -50,14 +73,21 @@ import pt.aguiarvieira.vigilum.ui.images.imageUrl
 fun ReaderScreen(
     account: Account,
     entryId: Long,
+    source: Source?,
     showBack: Boolean,
     onBack: () -> Unit,
+    onShown: (Long) -> Unit,
     viewModel: ReaderViewModel = hiltViewModel<ReaderViewModel, ReaderViewModel.Factory>(
-        creationCallback = { it.create(entryId) },
+        creationCallback = { it.create(entryId, source) },
     ),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val uri = LocalUriHandler.current
+    val ids by viewModel.ids.collectAsStateWithLifecycle()
+    val entry by viewModel.entry.collectAsStateWithLifecycle()
+    val readerSettings by viewModel.readerSettings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val open: (String) -> Unit = { openExternal(context, it) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -70,74 +100,177 @@ fun ReaderScreen(
                     }
                 },
                 actions = {
-                    val e = (state as? ReaderUiState.Ready)?.entry ?: return@TopAppBar
-                    IconButton(onClick = viewModel::toggleRead) {
-                        Icon(
-                            painterResource(if (e.read) R.drawable.ic_mark_unread else R.drawable.ic_mark_read),
-                            contentDescription = stringResource(if (e.read) R.string.mark_unread else R.string.mark_read),
-                        )
-                    }
-                    IconButton(onClick = viewModel::toggleStar) {
-                        Icon(
-                            painterResource(if (e.starred) R.drawable.ic_star else R.drawable.ic_star_border),
-                            contentDescription = stringResource(if (e.starred) R.string.unstar else R.string.star),
-                            tint = if (e.starred) MaterialTheme.colorScheme.tertiary else LocalContentColor.current,
-                        )
+                    IconButton(onClick = { settingsOpen = true }) {
+                        Icon(painterResource(R.drawable.ic_text_size), contentDescription = stringResource(R.string.text_settings))
                     }
                 },
             )
         },
     ) { padding ->
-        when (val s = state) {
-            ReaderUiState.Loading -> Box(Modifier.padding(padding))
-            ReaderUiState.Missing -> EmptyState(stringResource(R.string.article_not_found), null, Modifier.padding(padding))
-            is ReaderUiState.Ready -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                val e = s.entry
-                val context = LocalContext.current
-                val hero = imageUrl(account, e.image, ImageWidth.CARD)
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            val list = ids
+            if (list == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            } else {
+                val pager = rememberPagerState(initialPage = list.indexOf(viewModel.initialId).coerceAtLeast(0)) { list.size }
+                val shown by rememberUpdatedState(onShown)
+                LaunchedEffect(pager, list) {
+                    snapshotFlow { pager.settledPage }.collect { page ->
+                        list.getOrNull(page)?.let {
+                            viewModel.shown(it)
+                            shown(it)
+                        }
+                    }
+                }
+                HorizontalPager(
+                    state = pager,
+                    key = { list[it] },
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier.fillMaxSize(),
+                ) { index ->
+                    val state by viewModel.page(list[index]).collectAsStateWithLifecycle()
+                    ArticlePage(account, state, readerSettings, open)
+                }
+            }
+            entry?.let { e ->
+                ReaderToolbar(
+                    entry = e,
+                    onStar = viewModel::toggleStar,
+                    onRead = viewModel::toggleRead,
+                    onShare = { shareLink(context, e.title, e.url) },
+                    onOpen = { open(e.url) },
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+                )
+            }
+        }
+    }
+
+    if (settingsOpen) {
+        ReaderSettingsSheet(readerSettings, viewModel::setReaderSettings, onDismiss = { settingsOpen = false })
+    }
+}
+
+@Composable
+private fun ReaderToolbar(
+    entry: EntryEntity,
+    onStar: () -> Unit,
+    onRead: () -> Unit,
+    onShare: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
+        IconButton(onClick = onStar) {
+            Icon(
+                painterResource(if (entry.starred) R.drawable.ic_star else R.drawable.ic_star_border),
+                contentDescription = stringResource(if (entry.starred) R.string.unstar else R.string.star),
+                tint = if (entry.starred) MaterialTheme.colorScheme.tertiary else LocalContentColor.current,
+            )
+        }
+        IconButton(onClick = onRead) {
+            Icon(
+                painterResource(if (entry.read) R.drawable.ic_mark_unread else R.drawable.ic_mark_read),
+                contentDescription = stringResource(if (entry.read) R.string.keep_unread else R.string.mark_read),
+            )
+        }
+        if (entry.url.isNotBlank()) {
+            IconButton(onClick = onShare) {
+                Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.share))
+            }
+            IconButton(onClick = onOpen) {
+                Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = stringResource(R.string.open_in_browser))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArticlePage(account: Account, state: PageState, settings: ReaderSettings, onLink: (String) -> Unit) {
+    when (state) {
+        PageState.Loading -> Box(Modifier.fillMaxSize())
+        PageState.Missing -> EmptyState(stringResource(R.string.article_not_found), null)
+        is PageState.Ready -> {
+            val e = state.entry
+            val context = LocalContext.current
+            val typo = rememberArticleTypography(settings)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp),
+                    // Room at the bottom for the floating toolbar.
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    item {
+                    item(key = "feed") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FeedIcon(account, e.icon, e.feedTitle, size = 20.dp)
                             Text(e.feedTitle, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    item { Text(e.title, style = MaterialTheme.typography.headlineMediumEmphasized) }
-                    item {
+                    item(key = "title") { Text(e.title, style = MaterialTheme.typography.headlineMediumEmphasized) }
+                    item(key = "meta") {
                         val date = dayLabel(context, dayOf(e.publishedAt)) + " · " + timeLabel(context, e.publishedAt)
                         val by = e.author.takeIf { it.isNotBlank() }?.let { stringResource(R.string.by_author, it) + " · " }.orEmpty()
                         Text(by + date, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (hero != null) {
-                        item {
-                            AsyncImage(
-                                model = hero,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                            )
+                    if (state.showHero) {
+                        imageUrl(account, e.image, ImageWidth.CARD)?.let { hero ->
+                            item(key = "hero") {
+                                AsyncImage(
+                                    model = hero,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                )
+                            }
                         }
                     }
-                    items(s.paragraphs) { p ->
-                        Text(p, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.15f))
+                    if (state.blocks.isEmpty() && e.summary.isNotBlank()) {
+                        item(key = "summary") { Text(e.summary, style = typo.body) }
+                    }
+                    items(state.blocks, contentType = { it::class }) { block ->
+                        ArticleBlock(block, account, typo, onLink)
                     }
                     if (e.url.isNotBlank()) {
-                        item {
-                            FilledTonalButton(
-                                onClick = { runCatching { uri.openUri(e.url) } },
-                                shapes = ButtonDefaults.shapes(),
-                                modifier = Modifier.padding(top = 8.dp),
-                            ) {
+                        item(key = "original") {
+                            FilledTonalButton(onClick = { onLink(e.url) }, shapes = ButtonDefaults.shapes()) {
                                 Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                                 Text(stringResource(R.string.open_in_browser))
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderSettingsSheet(settings: ReaderSettings, onChange: (ReaderSettings) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.text_settings), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.text_size), style = MaterialTheme.typography.labelLarge)
+            var scale by remember(settings.textScale) { mutableFloatStateOf(settings.textScale) }
+            Slider(
+                value = scale,
+                onValueChange = { scale = it },
+                onValueChangeFinished = { onChange(settings.copy(textScale = scale)) },
+                valueRange = ReaderSettings.MIN_SCALE..ReaderSettings.MAX_SCALE,
+                steps = 7,
+            )
+            Text(
+                stringResource(R.string.text_sample),
+                style = rememberArticleTypography(settings.copy(textScale = scale)).body,
+            )
+            Text(stringResource(R.string.font), style = MaterialTheme.typography.labelLarge)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(false to R.string.font_sans, true to R.string.font_serif).forEachIndexed { i, (serif, label) ->
+                    SegmentedButton(
+                        selected = settings.serif == serif,
+                        onClick = { onChange(settings.copy(serif = serif)) },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(stringResource(label)) }
                 }
             }
         }

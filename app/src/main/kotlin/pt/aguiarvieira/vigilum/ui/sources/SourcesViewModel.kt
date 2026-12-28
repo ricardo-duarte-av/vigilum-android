@@ -19,6 +19,8 @@ data class SourcesUiState(
     val overview: SourcesOverview? = null,
     val status: SyncStatus = SyncStatus.Idle,
     val collapsed: Set<Long> = emptySet(),
+    /** Pull to refresh is running. */
+    val refreshing: Boolean = false,
 )
 
 @HiltViewModel
@@ -28,12 +30,13 @@ class SourcesViewModel @Inject constructor(
 ) : ViewModel() {
     private val collapsed = MutableStateFlow<Set<Long>>(emptySet())
 
-    val state: StateFlow<SourcesUiState> = combine(repository.overview, coordinator.status, collapsed) { o, s, c ->
-        SourcesUiState(o, s, c)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SourcesUiState())
+    val state: StateFlow<SourcesUiState> =
+        combine(repository.overview, coordinator.status, coordinator.refreshing, collapsed) { o, s, r, c ->
+            SourcesUiState(o, s, c, refreshing = r)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SourcesUiState())
 
     fun refresh() {
-        coordinator.syncNow()
+        coordinator.refresh()
     }
 
     fun toggleFolder(id: Long) = collapsed.update { if (id in it) it - id else it + id }

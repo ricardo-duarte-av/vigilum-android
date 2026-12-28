@@ -9,6 +9,10 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,7 +35,8 @@ import pt.aguiarvieira.vigilum.ui.sources.SourcesScreen
 sealed interface Route : NavKey {
     @Serializable data object Sources : Route
     @Serializable data class Articles(val source: Source) : Route
-    @Serializable data class Reader(val entryId: Long) : Route
+    /** [source]: the list it was opened from, which the reader pages through. */
+    @Serializable data class Reader(val entryId: Long, val source: Source? = null) : Route
 }
 
 /** The back stack is always Sources, then optionally Articles, then optionally Reader. */
@@ -41,9 +46,9 @@ internal fun MutableList<NavKey>.openSource(source: Source) {
     add(Route.Articles(source))
 }
 
-internal fun MutableList<NavKey>.openEntry(entryId: Long) {
+internal fun MutableList<NavKey>.openEntry(entryId: Long, source: Source? = null) {
     if (last() is Route.Reader) removeAt(lastIndex)
-    add(Route.Reader(entryId))
+    add(Route.Reader(entryId, source))
 }
 
 /**
@@ -56,7 +61,10 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
     // How many panes fit side by side, as the scene strategy decides.
     val panes = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo()).maxHorizontalPartitions
     val currentSource = (backStack.lastOrNull { it is Route.Articles } as? Route.Articles)?.source
-    val currentEntry = (backStack.lastOrNull() as? Route.Reader)?.entryId
+    val reader = backStack.lastOrNull() as? Route.Reader
+    // The article the reader's pager is on, which the list highlights.
+    var shownEntry by rememberSaveable { mutableStateOf<Long?>(null) }
+    val currentEntry = if (reader == null) null else shownEntry ?: reader.entryId
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
@@ -81,15 +89,20 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
                     selectedId = if (panes > 1) currentEntry else null,
                     showBack = panes == 1,
                     onBack = { backStack.removeLastOrNull() },
-                    onOpen = { backStack.openEntry(it.id) },
+                    onOpen = {
+                        shownEntry = it.id
+                        backStack.openEntry(it.id, route.source)
+                    },
                 )
             }
             entry<Route.Reader>(metadata = ListDetailSceneStrategy.extraPane()) { route ->
                 ReaderScreen(
                     account = account,
                     entryId = route.entryId,
+                    source = route.source,
                     showBack = panes < 3,
                     onBack = { backStack.removeLastOrNull() },
+                    onShown = { shownEntry = it },
                 )
             }
         },
