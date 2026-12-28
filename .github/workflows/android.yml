@@ -135,11 +135,48 @@ jobs:
     concurrency:
       group: release-${{ github.ref }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # checkout can leave an annotated tag as a plain ref: fetch it again
+      # so its message (the release's "what's new") is there.
+      - name: Tags
+        run: git fetch --force --tags origin
+
       - uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: vigilum-*
           merge-multiple: true
+
+      # Release notes: the tag's message (what's new, for people), then the
+      # commits since the previous v* tag. Nightlies list the commits since
+      # the last tag.
+      - name: Changelog
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
+            prev="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)"
+            git for-each-ref "refs/tags/$TAG" --format='%(contents)' | sed '/^-----BEGIN PGP/,$d' > whatsnew.md
+            head="$TAG"
+          else
+            prev="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)"
+            : > whatsnew.md
+            head="$GITHUB_SHA"
+          fi
+          range="${prev:+$prev..}$head"
+          {
+            if [ -s whatsnew.md ]; then cat whatsnew.md; echo; fi
+            if [ -n "$prev" ]; then echo "### Changes since $prev"; else echo "### Changes"; fi
+            echo
+            git log --no-merges --format='- %s (%h)' "$range" | grep -v '\[skip ci\]' | head -100
+            if [ -n "$prev" ]; then
+              echo; echo "**Full diff:** https://github.com/$GITHUB_REPOSITORY/compare/$prev...$head"
+            fi
+            echo
+          } > changes.md
+          cat changes.md
 
       - name: Release notes
         run: |
@@ -163,8 +200,7 @@ jobs:
           # Replace the previous nightly: release and tag move to this commit.
           gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
           { echo "Nightly build of ${GITHUB_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC')): not a stable release."
-            echo; echo "**Changes:** https://github.com/$GITHUB_REPOSITORY/commits/$GITHUB_SHA"
-            echo; cat notes.md; } > nightly.md
+            echo; cat changes.md; cat notes.md; } > nightly.md
           gh release create nightly dist/*.apk dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Nightly ${GITHUB_SHA::7}" --notes-file nightly.md
@@ -177,8 +213,9 @@ jobs:
         run: |
           flags="--latest"
           [[ "$TAG" == *-* ]] && flags="--prerelease --latest=false"
+          cat changes.md notes.md > release.md
           gh release create "$TAG" dist/*.apk dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-            --title "Vigilum $TAG" --notes-file notes.md --generate-notes $flags
+            --title "Vigilum $TAG" --notes-file release.md $flags
 
   # v* tags go to Google Play when a service account is configured
   # (secret PLAY_SERVICE_ACCOUNT_JSON). Track and status come from the
@@ -210,16 +247,23 @@ jobs:
           pattern: play-bundle-*
           merge-multiple: true
 
-      # "What's new": the tag's message (git tag -a), else a generic line.
+      # "What's new" on Play (500 characters at most): the tag's message
+      # (git tag -a), else the commit subjects since the previous tag.
       - name: Release notes for Play
         if: env.PLAY_JSON != ''
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          git fetch --force --tags origin
           mkdir whatsnew
           notes="$(git for-each-ref "refs/tags/$TAG" --format='%(contents)' | sed '/^-----BEGIN PGP/,$d')"
+          if [ -z "$notes" ]; then
+            prev="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)"
+            notes="$(git log --no-merges --format='• %s' "${prev:+$prev..}$TAG" | head -8)"
+          fi
           [ -n "$notes" ] || notes="Fixes and improvements."
-          printf '%s' "$notes" | head -c 500 > whatsnew/whatsnew-en-US
+          # 500 characters (not bytes), cut at a line end where possible.
+          printf '%s' "$notes" | python3 -c "import sys; t = sys.stdin.read(); t = t if len(t) <= 500 else t[:500].rsplit(chr(10), 1)[0]; print(t, end='')" > whatsnew/whatsnew-en-US
           cat whatsnew/whatsnew-en-US
 
       - name: Upload to Google Play
