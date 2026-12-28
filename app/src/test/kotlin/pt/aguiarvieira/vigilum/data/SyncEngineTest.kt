@@ -18,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import pt.aguiarvieira.vigilum.data.db.EntryEntity
 import pt.aguiarvieira.vigilum.data.db.PendingChange
+import pt.aguiarvieira.vigilum.data.db.PendingFeedView
 import pt.aguiarvieira.vigilum.data.db.PendingMarkAll
 import pt.aguiarvieira.vigilum.data.db.VigilumDatabase
 import pt.aguiarvieira.vigilum.data.sync.SyncEngine
@@ -122,6 +123,22 @@ class SyncEngineTest {
         assertThat(bodies).containsExactly("""{"ids":[1,2],"read":true}""", """{"ids":[3],"starred":true}""")
         assertThat(server.takeRequest().url.encodedPath).isEqualTo("/api/v1/sync")
         assertThat(db.outbox().changes()).isEmpty()
+    }
+
+    @Test
+    fun sendsFeedLayoutsAndTakesTheServersAfterwards() = runTest {
+        db.outbox().putFeedView(PendingFeedView(5, "gallery"))
+        server.enqueue(no204())
+        val sub = subscriptionJson(5, 10).replace("\"push\":false", "\"push\":false,\"view_app\":\"gallery\"")
+        server.enqueue(syncResponse(syncJson(subscriptions = sub)))
+        assertThat(engine.sync(account, db)).isTrue()
+
+        val patch = server.takeRequest()
+        assertThat(patch.method).isEqualTo("PATCH")
+        assertThat(patch.url.encodedPath).isEqualTo("/api/v1/subscriptions/5")
+        assertThat(patch.body!!.utf8()).isEqualTo("""{"view_app":"gallery"}""")
+        assertThat(db.outbox().feedViews()).isEmpty()
+        assertThat(db.feeds().subscriptionOf(10).first()!!.viewApp).isEqualTo("gallery")
     }
 
     @Test

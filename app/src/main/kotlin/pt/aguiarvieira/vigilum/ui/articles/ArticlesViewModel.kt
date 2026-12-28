@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -28,6 +29,8 @@ data class ArticlesUiState(
     val loaded: Boolean = false,
     val items: List<EntryListItem> = emptyList(),
     val layout: ListLayout = ListLayout.List,
+    /** The feed's own layout, when this list is a feed that has one. */
+    val feedLayout: ListLayout? = null,
     val unreadOnly: Boolean = true,
     val refreshing: Boolean = false,
 ) {
@@ -58,13 +61,17 @@ class ArticlesViewModel @AssistedInject constructor(
 
     private val entries: Flow<List<EntryListItem>> = repository.entries(source, unreadOnly = false)
 
+    private val feedLayout: Flow<ListLayout?> =
+        if (source is Source.Feed) repository.feedLayout(source.feedId) else flowOf(null)
+
     val state: StateFlow<ArticlesUiState> =
-        combine(entries, settings.settings, kept, coordinator.refreshing) { all, s, kept, refreshing ->
+        combine(entries, settings.settings, kept, coordinator.refreshing, feedLayout) { all, s, kept, refreshing, feed ->
             val unreadOnly = s.unreadOnly && source != Source.Starred
             ArticlesUiState(
                 loaded = true,
                 items = if (unreadOnly) all.filter { !it.read || it.id in kept } else all,
-                layout = s.layout,
+                layout = feed ?: s.layout,
+                feedLayout = feed,
                 unreadOnly = unreadOnly,
                 refreshing = refreshing,
             )
@@ -110,7 +117,13 @@ class ArticlesViewModel @AssistedInject constructor(
         viewModelScope.launch { settings.setUnreadOnly(unreadOnly) }
     }
 
-    fun setLayout(layout: ListLayout) {
-        viewModelScope.launch { settings.setLayout(layout) }
+    /** In a feed, sets the feed's layout (null: back to the app's); elsewhere the app's. */
+    fun setLayout(layout: ListLayout?) {
+        viewModelScope.launch {
+            when {
+                source is Source.Feed -> repository.setFeedLayout(source.feedId, layout)
+                layout != null -> settings.setLayout(layout)
+            }
+        }
     }
 }

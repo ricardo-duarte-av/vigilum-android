@@ -56,8 +56,12 @@
     <!-- Articles -->
     <string name="show_all">Show all articles</string>
     <string name="show_unread">Show unread only</string>
-    <string name="layout_cards">Show as cards</string>
-    <string name="layout_list">Show as list</string>
+    <string name="layout">Layout</string>
+    <string name="layout_list">List</string>
+    <string name="layout_cards">Cards</string>
+    <string name="layout_gallery">Gallery</string>
+    <string name="layout_for_feed">For this feed</string>
+    <string name="layout_default">Same as other lists</string>
     <string name="mark_all_read">Mark all as read</string>
     <plurals name="marked_read">
         <item quantity="one">%d article marked as read</item>
@@ -90,6 +94,12 @@
     <string name="media_youtube">YouTube video</string>
     <string name="media_vimeo">Vimeo video</string>
     <string name="media_opens">Opens %1$s</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="seek_back">Back 10 seconds</string>
+    <string name="seek_forward">Forward 30 seconds</string>
+    <string name="audio_plays_here">Plays in Vigilum, also in the background</string>
+    <string name="audio_error">Could not play this episode</string>
     <string name="open_in_browser">Open in browser</string>
     <string name="by_author">By %1$s</string>
     <string name="article_not_found">This article is no longer available.</string>

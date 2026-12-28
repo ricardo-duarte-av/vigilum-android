@@ -85,6 +85,14 @@ class SyncEngine(
             api.markAllRead(account.apiBase, op.feedId, op.folderId, op.starredOnly, op.upTo)
             outbox.deleteMarkAll(op.id)
         }
+        for (v in outbox.feedViews()) {
+            try {
+                api.setSubscriptionView(account.apiBase, v.subscriptionId, v.view)
+            } catch (e: ApiException) {
+                if (e.status !in 400..499 || e.status == 401 || e.status == 429) throw e
+            }
+            outbox.deleteFeedView(v.subscriptionId, v.view)
+        }
         val changes = outbox.changes()
         // Group by (field, value) so each group is one request.
         for ((key, group) in changes.groupBy { it.field to it.value }) {
@@ -144,8 +152,10 @@ class SyncEngine(
                 id = it.id, feedId = it.feedId, folderId = it.folderId, title = it.title, customTitle = it.customTitle,
                 feedUrl = it.feedUrl, siteUrl = it.siteUrl, icon = it.icon, push = it.push,
                 lastSuccessAt = it.lastSuccessAt, errorCount = it.errorCount, lastError = it.lastError,
+                viewApp = it.viewApp,
             )
         })
+        for (v in db.outbox().feedViews()) feeds.setViewApp(v.subscriptionId, v.view)
         entries.upsert(s.entries.map { it.toEntity() })
 
         // Changes the user made that the server has not seen yet win.

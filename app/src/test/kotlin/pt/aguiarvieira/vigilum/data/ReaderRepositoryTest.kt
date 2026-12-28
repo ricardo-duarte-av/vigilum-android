@@ -15,6 +15,7 @@ import pt.aguiarvieira.vigilum.data.db.DatabaseProvider
 import pt.aguiarvieira.vigilum.data.db.EntryEntity
 import pt.aguiarvieira.vigilum.data.db.FolderEntity
 import pt.aguiarvieira.vigilum.data.db.PendingChange
+import pt.aguiarvieira.vigilum.data.db.PendingFeedView
 import pt.aguiarvieira.vigilum.data.db.SubscriptionEntity
 import pt.aguiarvieira.vigilum.data.db.SyncStateEntity
 import pt.aguiarvieira.vigilum.data.db.VigilumDatabase
@@ -102,6 +103,20 @@ class ReaderRepositoryTest {
     @Test
     fun nothingToMarkGivesNoUndo() = runTest {
         assertThat(repo.markAllRead(Source.Starred)).isNull() // the starred one is already read
+    }
+
+    @Test
+    fun aFeedsLayoutIsKeptAndQueuedForTheServer() = runTest {
+        assertThat(repo.feedLayout(10).first()).isNull()
+        repo.setFeedLayout(10, ListLayout.Gallery)
+        assertThat(repo.feedLayout(10).first()).isEqualTo(ListLayout.Gallery)
+        assertThat(repo.feedLayout(20).first()).isNull()
+        assertThat(db.outbox().feedViews()).containsExactly(PendingFeedView(5, "gallery"))
+        assertThat(flushes).isEqualTo(1)
+        // Back to the app's layout.
+        repo.setFeedLayout(10, null)
+        assertThat(repo.feedLayout(10).first()).isNull()
+        assertThat(db.outbox().feedViews()).containsExactly(PendingFeedView(5, ""))
     }
 
     @Test

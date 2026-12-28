@@ -40,6 +40,7 @@ data class ApiSubscription(
     @SerialName("last_success_at") val lastSuccessAt: Long = 0,
     @SerialName("error_count") val errorCount: Int = 0,
     @SerialName("last_error") val lastError: String = "",
+    @SerialName("view_app") val viewApp: String = "",
 )
 
 @Serializable
@@ -137,6 +138,13 @@ class VigilumApi(private val client: OkHttpClient, private val json: Json) {
     suspend fun markAllRead(apiBase: String, feedId: Long, folderId: Long, starredOnly: Boolean, upTo: Long) =
         send(apiBase, "/entries/mark-all-read", "POST",
             json.encodeToString(MarkAllBody.serializer(), MarkAllBody(feedId, folderId, starredOnly, upTo)))
+
+    /** Sets a subscription's layout in apps ("" for none). */
+    suspend fun setSubscriptionView(apiBase: String, id: Long, viewApp: String) =
+        send(apiBase, "/subscriptions/$id", "PATCH", json.encodeToString(ViewPatch.serializer(), ViewPatch(viewApp)))
+
+    @Serializable
+    private data class ViewPatch(@SerialName("view_app") val viewApp: String)
 
     private suspend fun send(apiBase: String, path: String, method: String, body: String) = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(apiBase + path).method(method, body.toRequestBody(JSON)).build()

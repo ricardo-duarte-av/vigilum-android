@@ -37,6 +37,10 @@ fun imageUrl(account: Account, path: String, width: Int): String? {
     return account.serverUrl.trimEnd('/') + path + sep + "w=" + width
 }
 
+/** A media path (/media/…, proxied by the server) as a full URL; null for anything else. */
+fun mediaUrl(account: Account, path: String): String? =
+    if (path.startsWith("/media/")) account.serverUrl.trimEnd('/') + path else null
+
 /** Coil on the app's guarded client: requests can only reach the account's server. */
 fun buildImageLoader(context: Context, client: OkHttpClient): ImageLoader = ImageLoader.Builder(context)
     .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }

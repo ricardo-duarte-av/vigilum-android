@@ -31,8 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -58,6 +63,7 @@ import pt.aguiarvieira.vigilum.reader.RichText
 import pt.aguiarvieira.vigilum.reader.Span
 import pt.aguiarvieira.vigilum.ui.images.ImageWidth
 import pt.aguiarvieira.vigilum.ui.images.imageUrl
+import pt.aguiarvieira.vigilum.ui.images.mediaUrl
 import pt.aguiarvieira.vigilum.reader.TextStyle as RichStyle
 
 /** Text styles for an article, from the reader settings. */
@@ -164,7 +170,14 @@ fun ArticleBlock(block: Block, account: Account, typo: ArticleTypography, onLink
         is Block.Image -> ArticleImage(block, account, typo, onLink)
         Block.Rule -> HorizontalDivider(Modifier.padding(vertical = 8.dp))
         is Block.Table -> ArticleTable(block, typo, onLink)
-        is Block.Media -> MediaCard(block, account, onLink)
+        is Block.Media -> {
+            val audio = LocalArticleAudio.current
+            if (block.kind == MediaKind.Audio && audio != null) {
+                mediaUrl(account, block.url)?.let { AudioCard(it, block.title, audio) } ?: MediaCard(block, account, onLink)
+            } else {
+                MediaCard(block, account, onLink)
+            }
+        }
     }
 }
 
@@ -186,31 +199,67 @@ private fun ArticleImage(block: Block.Image, account: Account, typo: ArticleTypo
     }
 }
 
+/**
+ * A table whose columns line up: each column is as wide as its widest cell
+ * wants (within limits, so long text wraps), each row as tall as its
+ * tallest cell. Wide tables scroll sideways.
+ */
 @Composable
 private fun ArticleTable(block: Block.Table, typo: ArticleTypography, onLink: (String) -> Unit) {
     val line = MaterialTheme.colorScheme.outlineVariant
-    Column(
+    val headerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val columns = block.rows.maxOf { it.size }
+    val cellStyle = typo.body.copy(fontSize = typo.body.fontSize * 0.9f, lineHeight = typo.body.lineHeight * 0.9f)
+    Box(
         Modifier.horizontalScroll(rememberScrollState())
             .border(1.dp, line, RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp)),
     ) {
-        block.rows.forEachIndexed { r, row ->
-            if (r > 0) HorizontalDivider(color = line)
-            Row(Modifier.height(IntrinsicSize.Min)) {
-                row.forEachIndexed { c, cell ->
-                    if (c > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(line))
-                    Text(
-                        cell.text.toAnnotated(typo, onLink),
-                        style = typo.body.copy(
-                            fontSize = typo.body.fontSize * 0.9f,
-                            lineHeight = typo.body.lineHeight * 0.9f,
-                            fontWeight = if (cell.header) FontWeight.SemiBold else null,
-                        ),
-                        modifier = Modifier
-                            .background(if (cell.header) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-                            .widthIn(min = 96.dp, max = 280.dp)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+        Layout(
+            content = {
+                for (row in block.rows) {
+                    for (c in 0 until columns) {
+                        val cell = row.getOrNull(c)
+                        Box(
+                            Modifier
+                                .background(if (cell?.header == true) headerColor else Color.Transparent)
+                                .drawBehind {
+                                    val w = 1.dp.toPx()
+                                    if (c < columns - 1) drawRect(line, Offset(size.width - w, 0f), Size(w, size.height))
+                                    drawRect(line, Offset(0f, size.height - w), Size(size.width, w))
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            if (cell != null) {
+                                Text(
+                                    cell.text.toAnnotated(typo, onLink),
+                                    style = if (cell.header) cellStyle.copy(fontWeight = FontWeight.SemiBold) else cellStyle,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+        ) { measurables, constraints ->
+            val minW = 64.dp.roundToPx()
+            val maxW = 260.dp.roundToPx()
+            val rows = measurables.chunked(columns)
+            val widths = IntArray(columns) { c ->
+                rows.maxOf { it[c].maxIntrinsicWidth(Constraints.Infinity) }.coerceIn(minW, maxW)
+            }
+            val heights = rows.map { row -> row.indices.maxOf { c -> row[c].minIntrinsicHeight(widths[c]) } }
+            val placeables = rows.mapIndexed { r, row ->
+                row.mapIndexed { c, m -> m.measure(Constraints.fixed(widths[c], heights[r])) }
+            }
+            layout(widths.sum(), heights.sum()) {
+                var y = 0
+                placeables.forEachIndexed { r, row ->
+                    var x = 0
+                    row.forEachIndexed { c, p ->
+                        p.place(x, y)
+                        x += widths[c]
+                    }
+                    y += heights[r]
                 }
             }
         }
@@ -220,14 +269,16 @@ private fun ArticleTable(block: Block.Table, typo: ArticleTypography, onLink: (S
 /** Media lives on other sites: a card that opens it only when tapped. */
 @Composable
 fun MediaCard(block: Block.Media, account: Account, onOpen: (String) -> Unit) {
-    val host = remember(block.url) { runCatching { java.net.URI(block.url).host.removePrefix("www.") }.getOrNull().orEmpty() }
+    // Proxied video opens from the server in the browser; embeds on their site.
+    val target = mediaUrl(account, block.url) ?: block.url
+    val host = remember(target) { runCatching { java.net.URI(target).host.removePrefix("www.") }.getOrNull().orEmpty() }
     val label = when {
         block.kind == MediaKind.Audio -> stringResource(R.string.media_audio)
         host.contains("youtube") -> stringResource(R.string.media_youtube)
         host.contains("vimeo") -> stringResource(R.string.media_vimeo)
         else -> stringResource(R.string.media_video)
     }
-    OutlinedCard(onClick = { onOpen(block.url) }, modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(onClick = { onOpen(target) }, modifier = Modifier.fillMaxWidth()) {
         imageUrl(account, block.poster.orEmpty(), ImageWidth.CARD)?.let {
             AsyncImage(
                 model = it,
@@ -246,7 +297,7 @@ fun MediaCard(block: Block.Media, account: Account, onOpen: (String) -> Unit) {
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
                 Text(block.title.ifBlank { label }, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    stringResource(R.string.media_opens, host.ifEmpty { block.url }),
+                    stringResource(R.string.media_opens, host.ifEmpty { target }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -38,6 +38,7 @@ import pt.aguiarvieira.vigilum.data.SettingsRepository
 import pt.aguiarvieira.vigilum.data.db.DatabaseProvider
 import pt.aguiarvieira.vigilum.data.sync.SyncCoordinator
 import pt.aguiarvieira.vigilum.data.sync.LiveUpdates
+import pt.aguiarvieira.vigilum.media.AudioPlayer
 import pt.aguiarvieira.vigilum.data.sync.SyncEngine
 import pt.aguiarvieira.vigilum.data.sync.WorkManagerSyncScheduler
 import pt.aguiarvieira.vigilum.ui.images.CoilImagePrefetcher
@@ -163,6 +164,9 @@ object AppModule {
 
     @Provides @Singleton
     fun syncEngine(api: VigilumApi) = SyncEngine(api)
+
+    @Provides @Singleton
+    fun audioPlayer(@ApplicationContext context: Context) = AudioPlayer(context)
 
     /** Images go through the same guarded client: only the account's server. */
     @Provides @Singleton

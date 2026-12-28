@@ -27,6 +27,15 @@ data class SubscriptionEntity(
     val lastSuccessAt: Long,
     val errorCount: Int,
     val lastError: String,
+    /** The feed's layout in the app ("list", "cards", "gallery"), or "" for the app's own. */
+    val viewApp: String = "",
+)
+
+/** A feed layout picked in the app that the server has not got yet. */
+@Entity(tableName = "pending_feed_views")
+data class PendingFeedView(
+    @PrimaryKey val subscriptionId: Long,
+    val view: String,
 )
 
 /** An article as this user sees it. [id] is the server's article id. */

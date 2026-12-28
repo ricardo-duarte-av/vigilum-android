@@ -34,6 +34,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,6 +60,7 @@ import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.ReaderSettings
 import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryEntity
+import pt.aguiarvieira.vigilum.media.AudioPlayer
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
 import pt.aguiarvieira.vigilum.ui.common.dayLabel
@@ -129,7 +131,7 @@ fun ReaderScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) { index ->
                     val state by viewModel.page(list[index]).collectAsStateWithLifecycle()
-                    ArticlePage(account, state, readerSettings, open)
+                    ArticlePage(account, state, readerSettings, viewModel.audio, open)
                 }
             }
             entry?.let { e ->
@@ -185,7 +187,7 @@ private fun ReaderToolbar(
 }
 
 @Composable
-private fun ArticlePage(account: Account, state: PageState, settings: ReaderSettings, onLink: (String) -> Unit) {
+private fun ArticlePage(account: Account, state: PageState, settings: ReaderSettings, player: AudioPlayer, onLink: (String) -> Unit) {
     when (state) {
         PageState.Loading -> Box(Modifier.fillMaxSize())
         PageState.Missing -> EmptyState(stringResource(R.string.article_not_found), null)
@@ -193,49 +195,57 @@ private fun ArticlePage(account: Account, state: PageState, settings: ReaderSett
             val e = state.entry
             val context = LocalContext.current
             val typo = rememberArticleTypography(settings)
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                LazyColumn(
-                    Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-                    // Room at the bottom for the floating toolbar.
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 112.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    item(key = "feed") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FeedIcon(account, e.icon, e.feedTitle, size = 20.dp)
-                            Text(e.feedTitle, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    item(key = "title") { Text(e.title, style = MaterialTheme.typography.headlineMediumEmphasized) }
-                    item(key = "meta") {
-                        val date = dayLabel(context, dayOf(e.publishedAt)) + " · " + timeLabel(context, e.publishedAt)
-                        val by = e.author.takeIf { it.isNotBlank() }?.let { stringResource(R.string.by_author, it) + " · " }.orEmpty()
-                        Text(by + date, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (state.showHero) {
-                        imageUrl(account, e.image, ImageWidth.CARD)?.let { hero ->
-                            item(key = "hero") {
-                                AsyncImage(
-                                    model = hero,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                )
+            val audio = remember(e.id, e.title, e.feedTitle, e.image, e.icon) {
+                ArticleAudio(
+                    player, e.title, e.feedTitle,
+                    imageUrl(account, e.image, ImageWidth.CARD) ?: imageUrl(account, e.icon, ImageWidth.CARD),
+                )
+            }
+            CompositionLocalProvider(LocalArticleAudio provides audio) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    LazyColumn(
+                        Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                        // Room at the bottom for the floating toolbar.
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 112.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        item(key = "feed") {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FeedIcon(account, e.icon, e.feedTitle, size = 20.dp)
+                                Text(e.feedTitle, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             }
                         }
-                    }
-                    if (state.blocks.isEmpty() && e.summary.isNotBlank()) {
-                        item(key = "summary") { Text(e.summary, style = typo.body) }
-                    }
-                    items(state.blocks, contentType = { it::class }) { block ->
-                        ArticleBlock(block, account, typo, onLink)
-                    }
-                    if (e.url.isNotBlank()) {
-                        item(key = "original") {
-                            FilledTonalButton(onClick = { onLink(e.url) }, shapes = ButtonDefaults.shapes()) {
-                                Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                                Text(stringResource(R.string.open_in_browser))
+                        item(key = "title") { Text(e.title, style = MaterialTheme.typography.headlineMediumEmphasized) }
+                        item(key = "meta") {
+                            val date = dayLabel(context, dayOf(e.publishedAt)) + " · " + timeLabel(context, e.publishedAt)
+                            val by = e.author.takeIf { it.isNotBlank() }?.let { stringResource(R.string.by_author, it) + " · " }.orEmpty()
+                            Text(by + date, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (state.showHero) {
+                            imageUrl(account, e.image, ImageWidth.CARD)?.let { hero ->
+                                item(key = "hero") {
+                                    AsyncImage(
+                                        model = hero,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    )
+                                }
+                            }
+                        }
+                        if (state.showSummary) {
+                            item(key = "summary") { Text(e.summary, style = typo.body) }
+                        }
+                        items(state.blocks, contentType = { it::class }) { block ->
+                            ArticleBlock(block, account, typo, onLink)
+                        }
+                        if (e.url.isNotBlank()) {
+                            item(key = "original") {
+                                FilledTonalButton(onClick = { onLink(e.url) }, shapes = ButtonDefaults.shapes()) {
+                                    Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                                    Text(stringResource(R.string.open_in_browser))
+                                }
                             }
                         }
                     }

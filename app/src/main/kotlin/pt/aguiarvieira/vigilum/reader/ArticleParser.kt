@@ -240,11 +240,15 @@ private class Walker(private val inlineOnly: Boolean) {
 
     private fun media(e: Element, kind: MediaKind) {
         if (inlineOnly) return
-        val url = e.absUrl("src").ifEmpty {
-            e.selectFirst("source[src]")?.absUrl("src").orEmpty()
-        }.ifEmpty { e.attr("src") }
-        val scheme = url.substringBefore(':', "").lowercase()
-        if (scheme != "http" && scheme != "https") return
+        // Audio and video come proxied by the server (/media/…); embeds
+        // (iframes) stay on their sites and only ever open externally.
+        val raw = e.attr("src").trim().ifEmpty { e.selectFirst("source[src]")?.attr("src")?.trim().orEmpty() }
+        val url = if (raw.startsWith("/media/")) raw else {
+            val abs = e.absUrl("src").ifEmpty { e.selectFirst("source[src]")?.absUrl("src").orEmpty() }.ifEmpty { raw }
+            val scheme = abs.substringBefore(':', "").lowercase()
+            if (kind != MediaKind.Embed || (scheme != "http" && scheme != "https")) return
+            abs
+        }
         flush()
         val poster = ArticleParser.serverImage(e.attr("poster"))
         blocks += Block.Media(kind, url, poster, e.attr("title").trim())

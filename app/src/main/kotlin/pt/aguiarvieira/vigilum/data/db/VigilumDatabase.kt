@@ -10,9 +10,9 @@ import java.util.concurrent.ConcurrentHashMap
 @Database(
     entities = [
         FolderEntity::class, SubscriptionEntity::class, EntryEntity::class,
-        PendingChange::class, PendingMarkAll::class, SyncStateEntity::class,
+        PendingChange::class, PendingMarkAll::class, PendingFeedView::class, SyncStateEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class VigilumDatabase : RoomDatabase() {

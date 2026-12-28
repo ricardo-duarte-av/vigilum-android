@@ -93,8 +93,18 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
 
 ### Article list
 
-- **List** or **card** layout (as on the web), thumbnails from the proxy at
-  the width the layout needs.
+- **List**, **card** or **gallery** layout (as on the web), thumbnails from
+  the proxy at the width the layout needs. List rows are compact cards with
+  the image on the right; the gallery is a staggered grid of images at
+  their own proportions (remembered, so tiles do not jump back).
+- Each card takes its colors from a Material scheme seeded by the article
+  image, else the site icon, else the app theme (MaterialKolor; the seed
+  comes from a 64 px copy, cached for the process). Unread cards use the
+  scheme's secondary container, read ones a quieter surface, the open one
+  the primary container.
+- A feed can have its own layout (the server's `view_app`, separate from
+  the web's): picked from the layout menu while in the feed, kept locally
+  at once and sent through the outbox.
 - Swipe actions (configurable): toggle read, star.
 - Sticky day headers; pull to refresh; unread-only / all.
 - *Mark all as read* with undo, using the server's `up_to` so articles that
@@ -112,11 +122,14 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
   images to `/img/…`. The app parses it with jsoup into blocks — paragraphs
   (with links, emphasis, inline code), headings, lists, quotes, code,
   images with captions, tables, rules — rendered as Compose text and images.
-  No WebView, no JavaScript. Embeds (YouTube/Vimeo iframes, video, audio)
-  become cards with a proxied poster that open externally when tapped, as
-  do audio/video enclosures. Playing them in-app with Media3 needs the
-  server to proxy media first (later), since the app never fetches from
-  other sites. Tracking pixels and non-proxied images are dropped.
+  No WebView, no JavaScript. Tables lay out by column (each column as wide
+  as its widest cell wants, within limits) and scroll sideways.
+- **Media.** The server proxies audio and video (`/media/…`). Audio, in the
+  article or as an enclosure, plays in the app: a Media3 session service
+  (background playback, media notification, lock screen) streaming through
+  the guarded client, so only from the Vigilum server. Proxied video opens
+  from the server in the browser; YouTube/Vimeo embeds open on their site
+  when tapped. Tracking pixels and non-proxied images are dropped.
 
 ### Feeds
 
@@ -231,8 +244,8 @@ One account per install for now, but everything is keyed by account:
    downloads.
 7. **Polish** — motion, large-screen and keyboard support, Play release.
 
-Done so far: 1–4 (4: native reader, pager, text settings, media as
-external cards; in-app playback needs a server-side media proxy, since the
-app never contacts other sites). Live updates came with 4. Not yet in 3: the medium-width sources drawer (one pane
+Done so far: 1–4 (4: native reader, pager, text settings, in-app audio
+through the server's media proxy). Live updates came with 4; image-themed
+cards, the gallery layout and per-feed layouts after it. Not yet in 3: the medium-width sources drawer (one pane
 until the window is expanded) and per-account image caches (one cache for
 now).

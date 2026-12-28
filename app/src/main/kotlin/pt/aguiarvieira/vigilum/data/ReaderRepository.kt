@@ -18,6 +18,7 @@ import pt.aguiarvieira.vigilum.data.db.EntryEntity
 import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.data.db.FolderEntity
 import pt.aguiarvieira.vigilum.data.db.PendingChange
+import pt.aguiarvieira.vigilum.data.db.PendingFeedView
 import pt.aguiarvieira.vigilum.data.db.PendingMarkAll
 import pt.aguiarvieira.vigilum.data.db.SubscriptionEntity
 import pt.aguiarvieira.vigilum.data.db.VigilumDatabase
@@ -110,6 +111,23 @@ class ReaderRepository(
     suspend fun setRead(ids: List<Long>, read: Boolean) = change(ids, PendingChange.FIELD_READ, read)
 
     suspend fun setStarred(id: Long, starred: Boolean) = change(listOf(id), PendingChange.FIELD_STARRED, starred)
+
+    /** The layout a feed is set to in the app; null when it has none. */
+    fun feedLayout(feedId: Long): Flow<ListLayout?> = db.flatMapLatest { db ->
+        db?.feeds()?.subscriptionOf(feedId)?.map { it?.viewApp?.let(ListLayout::fromApi) } ?: flowOf(null)
+    }.distinctUntilChanged()
+
+    /** Sets a feed's layout in the app (null: follow the app's), here and on the server. */
+    suspend fun setFeedLayout(feedId: Long, layout: ListLayout?) {
+        val db = current() ?: return
+        val sub = db.feeds().subscriptionOf(feedId).first() ?: return
+        val view = layout?.apiName.orEmpty()
+        db.withTransaction {
+            db.feeds().setViewApp(sub.id, view)
+            db.outbox().putFeedView(PendingFeedView(sub.id, view))
+        }
+        onLocalChange()
+    }
 
     private suspend fun change(ids: List<Long>, field: String, value: Boolean) {
         val db = current() ?: return

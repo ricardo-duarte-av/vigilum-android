@@ -87,8 +87,9 @@ class ArticleParserTest {
     fun tablesAndMedia() {
         val blocks = parse(
             """<table><tr><th>Name</th><th>Value</th></tr><tr><td>a</td><td><b>1</b></td></tr></table>
-               <video poster="/img/s/poster" src="https://cdn.example/v.mp4"></video>
-               <audio><source src="https://cdn.example/a.mp3"></audio>
+               <video poster="/img/s/poster" src="/media/s/v"></video>
+               <audio><source src="/media/s/a"></audio>
+               <audio src="https://cdn.example/not-proxied.mp3"></audio>
                <iframe src="https://www.youtube-nocookie.com/embed/abc" title="A talk"></iframe>
                <video src="javascript:x"></video>""",
         )
@@ -99,8 +100,8 @@ class ArticleParserTest {
                     listOf(Block.Cell(RichText("a"), false), Block.Cell(RichText("1", listOf(Span.Style(0, 1, TextStyle.Bold))), false)),
                 ),
             ),
-            Block.Media(MediaKind.Video, "https://cdn.example/v.mp4", "/img/s/poster"),
-            Block.Media(MediaKind.Audio, "https://cdn.example/a.mp3"),
+            Block.Media(MediaKind.Video, "/media/s/v", "/img/s/poster"),
+            Block.Media(MediaKind.Audio, "/media/s/a"),
             Block.Media(MediaKind.Embed, "https://www.youtube-nocookie.com/embed/abc", title = "A talk"),
         ).inOrder()
     }

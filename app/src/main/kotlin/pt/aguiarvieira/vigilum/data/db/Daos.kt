@@ -25,6 +25,10 @@ interface FeedDao {
 
     @Query("SELECT DISTINCT icon FROM subscriptions WHERE icon != ''") suspend fun icons(): List<String>
 
+    @Query("SELECT * FROM subscriptions WHERE feedId = :feedId LIMIT 1")
+    fun subscriptionOf(feedId: Long): Flow<SubscriptionEntity?>
+    @Query("UPDATE subscriptions SET viewApp = :view WHERE id = :id") suspend fun setViewApp(id: Long, view: String)
+
     @Query("DELETE FROM folders") suspend fun clearFolders()
     @Query("DELETE FROM subscriptions") suspend fun clearSubscriptions()
 }
@@ -109,6 +113,11 @@ interface OutboxDao {
     @Query("DELETE FROM pending_mark_all WHERE id = :id") suspend fun deleteMarkAll(id: Long): Int
 
     @Query("SELECT COUNT(*) FROM pending_changes") fun pendingCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putFeedView(view: PendingFeedView)
+    @Query("SELECT * FROM pending_feed_views") suspend fun feedViews(): List<PendingFeedView>
+    @Query("DELETE FROM pending_feed_views WHERE subscriptionId = :id AND view = :view")
+    suspend fun deleteFeedView(id: Long, view: String)
 
     /** A "mark all as read" covers earlier unsent read/unread taps on the same articles. */
     @Query("DELETE FROM pending_changes WHERE field = 'read' AND entryId IN (:ids)")

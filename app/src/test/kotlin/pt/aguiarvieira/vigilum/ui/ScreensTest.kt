@@ -136,6 +136,6 @@ class ScreensTest {
         override fun markAllRead() { log += "markAll" }
         override fun refresh() { log += "refresh" }
         override fun setUnreadOnly(unreadOnly: Boolean) { log += "unreadOnly $unreadOnly" }
-        override fun setLayout(layout: ListLayout) { log += "layout $layout" }
+        override fun setLayout(layout: ListLayout?) { log += "layout $layout" }
     }
 }

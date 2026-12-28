@@ -10,7 +10,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-enum class ListLayout { List, Cards }
+enum class ListLayout {
+    List, Cards, Gallery;
+
+    /** The name the server uses for it. */
+    val apiName: String get() = name.lowercase()
+
+    companion object {
+        /** A server layout name; null for "" or unknown. */
+        fun fromApi(name: String): ListLayout? = entries.firstOrNull { it.apiName == name }
+    }
+}
 
 /** What is downloaded ahead of time for reading offline. */
 enum class Downloads {

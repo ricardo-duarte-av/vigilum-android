@@ -25,6 +25,7 @@ import pt.aguiarvieira.vigilum.data.ReaderSettings
 import pt.aguiarvieira.vigilum.data.SettingsRepository
 import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryEntity
+import pt.aguiarvieira.vigilum.media.AudioPlayer
 import pt.aguiarvieira.vigilum.reader.ArticleParser
 import pt.aguiarvieira.vigilum.reader.Block
 import pt.aguiarvieira.vigilum.reader.MediaKind
@@ -36,7 +37,8 @@ import kotlinx.serialization.json.jsonPrimitive
 sealed interface PageState {
     data object Loading : PageState
     data object Missing : PageState
-    data class Ready(val entry: EntryEntity, val blocks: List<Block>, val showHero: Boolean) : PageState
+    /** [showSummary]: the article has no content of its own, only a summary (and maybe an episode). */
+    data class Ready(val entry: EntryEntity, val blocks: List<Block>, val showHero: Boolean, val showSummary: Boolean) : PageState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,7 +48,13 @@ class ReaderViewModel @AssistedInject constructor(
     @Assisted private val source: Source?,
     private val repository: ReaderRepository,
     private val settings: SettingsRepository,
+    /** Plays episodes; shown by audio cards in articles. */
+    val audio: AudioPlayer,
 ) : ViewModel() {
+    init {
+        audio.connect()
+    }
+
     @AssistedFactory
     interface Factory {
         fun create(entryId: Long, source: Source?): ReaderViewModel
@@ -122,7 +130,7 @@ class ReaderViewModel @AssistedInject constructor(
             // Show the list image on top unless the article starts with it.
             val first = blocks.firstOrNull { it is Block.Image } as? Block.Image
             val showHero = e.image.isNotEmpty() && (first == null || first.src.substringBefore('?') != e.image.substringBefore('?'))
-            return PageState.Ready(e, blocks, showHero)
+            return PageState.Ready(e, blocks, showHero, showSummary = parsed.isEmpty() && e.summary.isNotBlank())
         }
 
         /** Podcast and video enclosures not already in the article. */
@@ -139,8 +147,9 @@ class ReaderViewModel @AssistedInject constructor(
                     type.startsWith("video/") -> MediaKind.Video
                     else -> return@mapNotNull null
                 }
-                if (url in inBody || !(url.startsWith("https://") || url.startsWith("http://"))) null else Block.Media(kind, url)
-            }
+                // The server gives audio and video as proxied /media/ paths.
+                if (url in inBody || !url.startsWith("/media/")) null else Block.Media(kind, url)
+            }.distinct()
         }
     }
 }

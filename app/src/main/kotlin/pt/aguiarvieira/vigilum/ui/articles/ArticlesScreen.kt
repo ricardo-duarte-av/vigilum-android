@@ -2,7 +2,7 @@ package pt.aguiarvieira.vigilum.ui.articles
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,14 +12,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -43,11 +49,15 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -70,7 +80,9 @@ import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
+import pt.aguiarvieira.vigilum.ui.common.ImageRatios
 import pt.aguiarvieira.vigilum.ui.common.UnreadDot
+import pt.aguiarvieira.vigilum.ui.common.rememberArticleScheme
 import pt.aguiarvieira.vigilum.ui.common.dayLabel
 import pt.aguiarvieira.vigilum.ui.common.dayOf
 import pt.aguiarvieira.vigilum.ui.common.timeFormatter
@@ -131,7 +143,7 @@ fun ArticlesScreen(
             override fun markAllRead() = viewModel.markAllRead()
             override fun refresh() = viewModel.refresh()
             override fun setUnreadOnly(unreadOnly: Boolean) = viewModel.setUnreadOnly(unreadOnly)
-            override fun setLayout(layout: ListLayout) = viewModel.setLayout(layout)
+            override fun setLayout(layout: ListLayout?) = viewModel.setLayout(layout)
         }
     }
     ArticlesContent(account, source, state, selectedId, showBack, snackbar, actions)
@@ -146,7 +158,8 @@ interface ArticleActions {
     fun markAllRead()
     fun refresh()
     fun setUnreadOnly(unreadOnly: Boolean)
-    fun setLayout(layout: ListLayout)
+    /** null: a feed goes back to the app's layout. */
+    fun setLayout(layout: ListLayout?)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -179,11 +192,7 @@ fun ArticlesContent(
                             actions.setUnreadOnly(!state.unreadOnly)
                         }
                     }
-                    val cards = state.layout == ListLayout.Cards
-                    Action(
-                        stringResource(if (cards) R.string.layout_list else R.string.layout_cards),
-                        if (cards) R.drawable.ic_view_list else R.drawable.ic_view_cards,
-                    ) { actions.setLayout(if (cards) ListLayout.List else ListLayout.Cards) }
+                    LayoutMenu(state.layout, state.feedLayout, isFeed = source is Source.Feed, onPick = actions::setLayout)
                     Action(stringResource(R.string.mark_all_read), R.drawable.ic_done_all, enabled = state.hasUnread) {
                         actions.markAllRead()
                     }
@@ -199,32 +208,26 @@ fun ArticlesContent(
             val context = LocalContext.current
             val groups = remember(state.items) { state.items.groupBy { dayOf(it.publishedAt) } }
             val formatTime = remember(context) { timeFormatter(context) }
+            val empty: @Composable () -> Unit = {
+                when {
+                    source == Source.Starred -> EmptyState(stringResource(R.string.no_articles), stringResource(R.string.no_starred))
+                    state.unreadOnly -> EmptyState(stringResource(R.string.all_caught_up), stringResource(R.string.all_caught_up_text))
+                    else -> EmptyState(stringResource(R.string.no_articles), null)
+                }
+            }
+            if (state.layout == ListLayout.Gallery) {
+                Gallery(account, state, groups, selectedId, actions, empty)
+                return@PullToRefreshBox
+            }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 if (state.loaded && state.items.isEmpty()) {
-                    item {
-                        Box(Modifier.fillParentMaxSize()) {
-                            when {
-                                source == Source.Starred -> EmptyState(stringResource(R.string.no_articles), stringResource(R.string.no_starred))
-                                state.unreadOnly -> EmptyState(stringResource(R.string.all_caught_up), stringResource(R.string.all_caught_up_text))
-                                else -> EmptyState(stringResource(R.string.no_articles), null)
-                            }
-                        }
-                    }
+                    item { Box(Modifier.fillParentMaxSize()) { empty() } }
                 }
                 for ((day, items) in groups) {
-                    stickyHeader(key = "day-$day", contentType = "day") {
-                        Text(
-                            dayLabel(context, day),
-                            style = MaterialTheme.typography.titleSmallEmphasized,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
+                    stickyHeader(key = "day-$day", contentType = "day") { DayHeader(day) }
                     items(
                         items,
                         key = { it.id },
@@ -234,12 +237,12 @@ fun ArticlesContent(
                             item = item,
                             onToggleRead = { actions.toggleRead(item) },
                             onToggleStar = { actions.toggleStar(item) },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem().padding(horizontal = 12.dp, vertical = 4.dp),
                         ) {
                             val open = { actions.open(item) }
                             when (state.layout) {
-                                ListLayout.List -> ArticleRow(account, item, item.id == selectedId, formatTime, open)
                                 ListLayout.Cards -> ArticleCard(account, item, item.id == selectedId, formatTime, open)
+                                else -> ArticleRow(account, item, item.id == selectedId, formatTime, open)
                             }
                         }
                     }
@@ -247,6 +250,65 @@ fun ArticlesContent(
             }
         }
     }
+}
+
+@Composable
+private fun DayHeader(day: Long) {
+    Text(
+        dayLabel(LocalContext.current, day),
+        style = MaterialTheme.typography.titleSmallEmphasized,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+/** Picks the layout; in a feed, for that feed (or back to the app's). */
+@Composable
+private fun LayoutMenu(layout: ListLayout, feedLayout: ListLayout?, isFeed: Boolean, onPick: (ListLayout?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Action(stringResource(R.string.layout), layoutIcon(layout)) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (isFeed) {
+                Text(
+                    stringResource(R.string.layout_for_feed),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            for (l in ListLayout.entries) {
+                val checked = if (isFeed) feedLayout == l else layout == l
+                DropdownMenuItem(
+                    text = { Text(stringResource(layoutLabel(l))) },
+                    leadingIcon = { Icon(painterResource(layoutIcon(l)), contentDescription = null) },
+                    trailingIcon = { if (checked) Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
+                    onClick = { open = false; onPick(l) },
+                )
+            }
+            if (isFeed) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.layout_default)) },
+                    trailingIcon = { if (feedLayout == null) Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
+                    onClick = { open = false; onPick(null) },
+                )
+            }
+        }
+    }
+}
+
+private fun layoutIcon(l: ListLayout) = when (l) {
+    ListLayout.List -> R.drawable.ic_view_list
+    ListLayout.Cards -> R.drawable.ic_view_cards
+    ListLayout.Gallery -> R.drawable.ic_view_gallery
+}
+
+private fun layoutLabel(l: ListLayout) = when (l) {
+    ListLayout.List -> R.string.layout_list
+    ListLayout.Cards -> R.string.layout_cards
+    ListLayout.Gallery -> R.string.layout_gallery
 }
 
 @Composable
@@ -310,7 +372,10 @@ private fun SwipeActions(
                 )
                 SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, null, Alignment.Center)
             }
-            Box(Modifier.fillMaxSize().background(color).padding(horizontal = 24.dp), contentAlignment = align) {
+            Box(
+                Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(color).padding(horizontal = 24.dp),
+                contentAlignment = align,
+            ) {
                 if (icon != null) Icon(painterResource(icon), contentDescription = null)
             }
         },
@@ -356,52 +421,71 @@ private fun ArticleTitle(item: EntryListItem, emphasize: Boolean = false) {
     )
 }
 
+/** Card colors: the article's own scheme; read ones are quieter, the open one stands out. */
+@Composable
+private fun articleCardColors(item: EntryListItem, selected: Boolean) = MaterialTheme.colorScheme.let { c ->
+    CardDefaults.cardColors(
+        containerColor = when {
+            selected -> c.primaryContainer
+            item.read -> c.surfaceContainerHigh
+            else -> c.secondaryContainer
+        },
+        contentColor = when {
+            selected -> c.onPrimaryContainer
+            item.read -> c.onSurface
+            else -> c.onSecondaryContainer
+        },
+    )
+}
+
+/** A list row: a compact card, the image on the right. */
 @Composable
 private fun ArticleRow(account: Account, item: EntryListItem, selected: Boolean, formatTime: (Long) -> String, onClick: () -> Unit) {
-    val thumb = imageUrl(account, item.image, ImageWidth.THUMB)
-    Row(
-        Modifier.fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MetaLine(account, item, formatTime)
-            ArticleTitle(item)
-            if (item.summary.isNotBlank()) {
-                Text(
-                    item.summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+    MaterialTheme(colorScheme = rememberArticleScheme(account, item.image, item.icon)) {
+        val thumb = imageUrl(account, item.image, ImageWidth.THUMB)
+        Card(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.large,
+            colors = articleCardColors(item, selected),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MetaLine(account, item, formatTime)
+                    ArticleTitle(item)
+                    if (item.summary.isNotBlank()) {
+                        Text(
+                            item.summary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (thumb != null) {
+                    Spacer(Modifier.width(12.dp))
+                    AsyncImage(
+                        model = thumb,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(84.dp).clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    )
+                }
             }
-        }
-        if (thumb != null) {
-            Spacer(Modifier.width(12.dp))
-            AsyncImage(
-                model = thumb,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.padding(top = 22.dp).size(76.dp).clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            )
         }
     }
 }
 
 @Composable
 private fun ArticleCard(account: Account, item: EntryListItem, selected: Boolean, formatTime: (Long) -> String, onClick: () -> Unit) {
-    val image = imageUrl(account, item.image, ImageWidth.CARD)
-    Box(Modifier.background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 6.dp)) {
-        ElevatedCard(
+    MaterialTheme(colorScheme = rememberArticleScheme(account, item.image, item.icon)) {
+        val image = imageUrl(account, item.image, ImageWidth.CARD)
+        Card(
             onClick = onClick,
-            colors = if (selected) {
-                CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-            } else {
-                CardDefaults.elevatedCardColors()
-            },
+            shape = MaterialTheme.shapes.large,
+            colors = articleCardColors(item, selected),
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (image != null) {
@@ -423,6 +507,97 @@ private fun ArticleCard(account: Account, item: EntryListItem, selected: Boolean
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Images at their own proportions, in columns; articles without one show their title. */
+@Composable
+private fun Gallery(
+    account: Account,
+    state: ArticlesUiState,
+    groups: Map<Long, List<EntryListItem>>,
+    selectedId: Long?,
+    actions: ArticleActions,
+    empty: @Composable () -> Unit,
+) {
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Adaptive(160.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+        verticalItemSpacing = 8.dp,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (state.loaded && state.items.isEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine) { Box(Modifier.fillMaxWidth().height(480.dp)) { empty() } }
+        }
+        for ((day, items) in groups) {
+            item(key = "day-$day", contentType = "day", span = StaggeredGridItemSpan.FullLine) {
+                Box(Modifier.padding(horizontal = 4.dp)) { DayHeader(day) }
+            }
+            items(items, key = { it.id }, contentType = { if (it.image.isEmpty()) "text" else "image" }) { item ->
+                GalleryTile(account, item, item.id == selectedId, onClick = { actions.open(item) }, onStar = { actions.toggleStar(item) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GalleryTile(account: Account, item: EntryListItem, selected: Boolean, onClick: () -> Unit, onStar: () -> Unit) {
+    MaterialTheme(colorScheme = rememberArticleScheme(account, item.image, item.icon)) {
+        val image = imageUrl(account, item.image, ImageWidth.CARD)
+        val starLabel = stringResource(if (item.starred) R.string.unstar else R.string.star)
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = articleCardColors(item, selected),
+            modifier = Modifier.fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onStar, onLongClickLabel = starLabel),
+        ) {
+            if (image == null) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(item.feedTitle, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ArticleTitle(item)
+                }
+                return@Card
+            }
+            Box {
+                // Square until the image is in; then its own shape, remembered.
+                var ratio by remember(image) { mutableStateOf(ImageRatios.get(image)) }
+                AsyncImage(
+                    model = image,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = {
+                        ImageRatios.put(image, it.painter.intrinsicSize)
+                        ratio = ImageRatios.get(image)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                        .aspectRatio(ratio ?: 1f)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .then(if (item.read) Modifier.alpha(0.7f) else Modifier),
+                )
+                Row(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                        .padding(start = 10.dp, end = 10.dp, top = 20.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (!item.read) UnreadDot()
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (item.starred) {
+                        Icon(painterResource(R.drawable.ic_star), contentDescription = stringResource(R.string.starred_short), tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }
