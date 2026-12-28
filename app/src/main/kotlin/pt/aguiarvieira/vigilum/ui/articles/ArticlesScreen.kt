@@ -74,6 +74,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import pt.aguiarvieira.vigilum.R
+import java.time.LocalDate
 import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.ListLayout
 import pt.aguiarvieira.vigilum.data.Source
@@ -253,7 +254,7 @@ fun ArticlesContent(
 }
 
 @Composable
-private fun DayHeader(day: Long) {
+private fun DayHeader(day: LocalDate) {
     Text(
         dayLabel(LocalContext.current, day),
         style = MaterialTheme.typography.titleSmallEmphasized,
@@ -518,7 +519,7 @@ private fun ArticleCard(account: Account, item: EntryListItem, selected: Boolean
 private fun Gallery(
     account: Account,
     state: ArticlesUiState,
-    groups: Map<Long, List<EntryListItem>>,
+    groups: Map<LocalDate, List<EntryListItem>>,
     selectedId: Long?,
     actions: ArticleActions,
     empty: @Composable () -> Unit,
