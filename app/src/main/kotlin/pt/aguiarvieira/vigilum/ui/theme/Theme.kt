@@ -1,5 +1,6 @@
 package pt.aguiarvieira.vigilum.ui.theme
 
+import pt.aguiarvieira.vigilum.data.ThemeMode
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -10,7 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 /** How dark the app is; [Black] is dark with true-black surfaces (OLED). */
-enum class ThemeMode { System, Light, Dark, Black }
 
 /**
  * Material 3 Expressive theme with the wallpaper's dynamic colors (minSdk 31

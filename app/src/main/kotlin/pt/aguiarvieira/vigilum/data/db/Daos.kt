@@ -103,6 +103,10 @@ interface EntryDao {
     )
     suspend fun unreadIds(feedId: Long, folderId: Long, starredOnly: Boolean): List<Long>
 
+    /** Unread articles' content, newest first, for downloading their images (Full). */
+    @Query("SELECT content FROM entries WHERE read = 0 AND content IS NOT NULL ORDER BY publishedAt DESC LIMIT :limit")
+    suspend fun unreadContents(limit: Int): List<String>
+
     /** Unread articles' images, newest first, for offline downloads. */
     @Query("SELECT image FROM entries WHERE read = 0 AND image != '' ORDER BY publishedAt DESC LIMIT :limit")
     suspend fun unreadImages(limit: Int): List<String>

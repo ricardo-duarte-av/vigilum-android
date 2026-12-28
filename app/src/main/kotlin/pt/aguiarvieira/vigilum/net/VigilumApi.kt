@@ -84,6 +84,19 @@ data class ApiSync(
     val starred: Int = 0,
 )
 
+/** A feed the server found on a website. */
+@Serializable
+data class FeedChoice(val url: String, val title: String = "")
+
+sealed interface SubscribeResult {
+    data class Subscribed(val subscription: ApiSubscription) : SubscribeResult
+    /** The website has several feeds: subscribe again with one of them. */
+    data class Choices(val choices: List<FeedChoice>) : SubscribeResult
+}
+
+@Serializable
+data class OpmlResult(val added: Int = 0, val skipped: Int = 0, val failed: Int = 0)
+
 /** A sync page and the server's clock when it answered. */
 data class SyncPage(val sync: ApiSync, val serverTime: Long)
 
@@ -101,7 +114,6 @@ private data class MarkAllBody(
 @Serializable
 private data class ApiErrorBody(val error: String = "", val message: String = "")
 
-/** An API error response ({"error": …, "message": …}). */
 /** An error answer from the API; [serverMessage] is the server's explanation, for people. */
 class ApiException(val status: Int, val error: String, val serverMessage: String) :
     IOException("$status $error: $serverMessage")
@@ -149,6 +161,80 @@ class VigilumApi(private val client: OkHttpClient, private val json: Json) {
     @Serializable
     private data class PushBody(val kind: String, val endpoint: String, val p256dh: String, val auth: String)
 
+    /** Stops push to this install. */
+    suspend fun unregisterPush(apiBase: String) = send(apiBase, "/push", "DELETE", null)
+
+    /**
+     * Subscribes to a feed or website. The server looks for feeds on
+     * websites and may answer with several to choose from.
+     */
+    suspend fun subscribe(apiBase: String, url: String, folderId: Long?): SubscribeResult = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(SubscribeBody.serializer(), SubscribeBody(url, folderId))
+        val req = Request.Builder().url("$apiBase/subscriptions").header("Accept", "application/json")
+            .post(body.toRequestBody(JSON)).build()
+        client.newCall(req).execute().use { resp ->
+            val text = resp.body.string()
+            when {
+                resp.code == 201 -> SubscribeResult.Subscribed(json.decodeFromString(ApiSubscription.serializer(), text))
+                resp.isSuccessful -> SubscribeResult.Choices(json.decodeFromString(ChoicesBody.serializer(), text).choices)
+                else -> throw error(resp.code, text)
+            }
+        }
+    }
+
+    /** Changes a subscription; null fields are kept. [folderId] 0 is no folder. */
+    suspend fun updateSubscription(apiBase: String, id: Long, title: String? = null, folderId: Long? = null, push: Boolean? = null) =
+        send(apiBase, "/subscriptions/$id", "PATCH",
+            json.encodeToString(SubscriptionPatch.serializer(), SubscriptionPatch(title, folderId, push)))
+
+    suspend fun unsubscribe(apiBase: String, id: Long) = send(apiBase, "/subscriptions/$id", "DELETE", null)
+
+    /** Asks the server to fetch the feed soon. */
+    suspend fun refreshSubscription(apiBase: String, id: Long) = send(apiBase, "/subscriptions/$id/refresh", "POST", "{}")
+
+    suspend fun createFolder(apiBase: String, name: String) =
+        send(apiBase, "/folders", "POST", json.encodeToString(FolderBody.serializer(), FolderBody(name)))
+
+    suspend fun renameFolder(apiBase: String, id: Long, name: String) =
+        send(apiBase, "/folders/$id", "PATCH", json.encodeToString(FolderBody.serializer(), FolderBody(name)))
+
+    /** Deletes a folder; its feeds move to no folder. */
+    suspend fun deleteFolder(apiBase: String, id: Long) = send(apiBase, "/folders/$id", "DELETE", null)
+
+    /** The subscriptions as OPML. */
+    suspend fun exportOpml(apiBase: String): ByteArray = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url("$apiBase/opml").build()).execute().use { resp ->
+            if (!resp.isSuccessful) throw error(resp.code, resp.body.string())
+            resp.body.bytes()
+        }
+    }
+
+    suspend fun importOpml(apiBase: String, opml: ByteArray): OpmlResult = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$apiBase/opml").header("Accept", "application/json")
+            .post(opml.toRequestBody("text/x-opml".toMediaType())).build()
+        client.newCall(req).execute().use { resp ->
+            val text = resp.body.string()
+            if (!resp.isSuccessful) throw error(resp.code, text)
+            json.decodeFromString(OpmlResult.serializer(), text)
+        }
+    }
+
+    @Serializable
+    private data class SubscribeBody(val url: String, @SerialName("folder_id") val folderId: Long? = null)
+
+    @Serializable
+    private data class ChoicesBody(val choices: List<FeedChoice> = emptyList())
+
+    @Serializable
+    private data class SubscriptionPatch(
+        val title: String? = null,
+        @SerialName("folder_id") val folderId: Long? = null,
+        val push: Boolean? = null,
+    )
+
+    @Serializable
+    private data class FolderBody(val name: String)
+
     /** Sets a subscription's layout in apps ("" for none). */
     suspend fun setSubscriptionView(apiBase: String, id: Long, viewApp: String) =
         send(apiBase, "/subscriptions/$id", "PATCH", json.encodeToString(ViewPatch.serializer(), ViewPatch(viewApp)))
@@ -156,8 +242,8 @@ class VigilumApi(private val client: OkHttpClient, private val json: Json) {
     @Serializable
     private data class ViewPatch(@SerialName("view_app") val viewApp: String)
 
-    private suspend fun send(apiBase: String, path: String, method: String, body: String) = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(apiBase + path).method(method, body.toRequestBody(JSON)).build()
+    private suspend fun send(apiBase: String, path: String, method: String, body: String?) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(apiBase + path).method(method, body?.toRequestBody(JSON)).build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw error(resp.code, resp.body.string())
         }

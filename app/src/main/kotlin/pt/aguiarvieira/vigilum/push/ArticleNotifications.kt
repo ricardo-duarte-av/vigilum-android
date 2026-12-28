@@ -72,11 +72,13 @@ class ArticleNotifications(private val context: Context, private val images: Ima
         }
     }
 
-    fun showTest() {
+    /** [via]: the push method, said in the text. */
+    fun showTest(via: String?) {
         if (!allowed()) return
         ensureChannels()
+        val text = via?.let { context.getString(R.string.push_test_text_via, it) } ?: context.getString(R.string.push_test_text)
         notify(TEST_TAG, base().setContentTitle(context.getString(R.string.push_test_title))
-            .setContentText(context.getString(R.string.push_test_text)).setContentIntent(openAppIntent()).build())
+            .setContentText(text).setContentIntent(openAppIntent()).build())
     }
 
     fun cancel(entryId: Long) = manager.cancel(tag(entryId), ID)

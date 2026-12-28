@@ -30,7 +30,7 @@ interface SyncScheduler {
 /** Prefetches images for offline reading and smooth scrolling. */
 fun interface ImagePrefetcher {
     /** [images] at the size [layout] shows them, and feed [icons]. */
-    suspend fun prefetch(account: Account, images: List<String>, layout: ListLayout, icons: List<String>)
+    suspend fun prefetch(account: Account, images: List<String>, layout: ListLayout, icons: List<String>, bodyImages: List<String>)
 }
 
 /**
@@ -45,6 +45,8 @@ class SyncCoordinator(
     private val settings: SettingsRepository,
     private val prefetcher: ImagePrefetcher,
     private val scope: CoroutineScope,
+    /** Whether the current network is unmetered (Wi-Fi-only downloads). */
+    private val unmetered: () -> Boolean = { true },
     private val flushDelayMs: Long = 1500,
 ) {
     val status: StateFlow<SyncStatus> get() = engine.status
@@ -121,9 +123,14 @@ class SyncCoordinator(
             return false
         }
         val s = settings.settings.first()
-        if (s.downloads != Downloads.Off) {
+        if (s.downloads != Downloads.Off && (!s.downloadsUnmeteredOnly || unmetered())) {
             runCatching {
-                prefetcher.prefetch(account, db.entries().unreadImages(PREFETCH_LIMIT), s.layout, db.feeds().icons())
+                val body = if (s.downloads == Downloads.Full) {
+                    db.entries().unreadContents(FULL_LIMIT).flatMap(::contentImages).distinct().take(BODY_IMAGE_LIMIT)
+                } else {
+                    emptyList()
+                }
+                prefetcher.prefetch(account, db.entries().unreadImages(PREFETCH_LIMIT), s.layout, db.feeds().icons(), body)
             }
         }
         return true
@@ -139,7 +146,15 @@ class SyncCoordinator(
         }
     }
 
-    private companion object {
+    internal companion object {
+        const val FULL_LIMIT = 100
+        const val BODY_IMAGE_LIMIT = 400
+        private val IMG_SRC = Regex("""src="(/img/[^"]+)"""")
+
+        /** The server's image paths inside article HTML. */
+        fun contentImages(html: String): List<String> =
+            IMG_SRC.findAll(html).map { it.groupValues[1].replace("&amp;", "&") }.toList()
+
         const val PREFETCH_LIMIT = 200
         const val FORGET_DELAY_MS = 3_000L
         const val SOON_DELAY_MS = 800L

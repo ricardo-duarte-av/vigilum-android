@@ -22,6 +22,7 @@ import pt.aguiarvieira.vigilum.data.MarkAllUndo
 import pt.aguiarvieira.vigilum.data.ReaderRepository
 import pt.aguiarvieira.vigilum.data.SettingsRepository
 import pt.aguiarvieira.vigilum.data.Source
+import pt.aguiarvieira.vigilum.data.SwipeAction
 import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.data.sync.SyncCoordinator
 
@@ -33,6 +34,8 @@ data class ArticlesUiState(
     val feedLayout: ListLayout? = null,
     val unreadOnly: Boolean = true,
     val refreshing: Boolean = false,
+    val swipeRight: SwipeAction = SwipeAction.Read,
+    val swipeLeft: SwipeAction = SwipeAction.Star,
 ) {
     val hasUnread: Boolean get() = items.any { !it.read }
 }
@@ -74,6 +77,8 @@ class ArticlesViewModel @AssistedInject constructor(
                 feedLayout = feed,
                 unreadOnly = unreadOnly,
                 refreshing = refreshing,
+                swipeRight = s.swipeRight,
+                swipeLeft = s.swipeLeft,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ArticlesUiState())
 

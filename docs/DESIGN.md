@@ -142,9 +142,24 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
 
 ### Feeds
 
-Add by URL (the server discovers feeds and may offer choices), *Share to
-Vigilum* from a browser, folders, rename, per-feed notifications, OPML import
-and export via the system file picker.
+*Manage feeds* (sources menu, or from the settings): feeds grouped by
+folder, with fetch errors shown. *Add feed* takes a feed or website address
+(the server discovers feeds and may offer choices) and a folder; *Share to
+Vigilum* from a browser opens it with the shared address. Tapping a feed
+opens a sheet: title (empty for the feed's own), folder, *Notify about new
+articles*, *Fetch now*, *Unsubscribe*. Folders: new, rename, delete (feeds
+stay). OPML import and export through the system file picker. These changes
+need the server, so they are made online and a sync then brings them into
+Room; offline, they say so.
+
+### Settings
+
+Gear in the sources top bar. Theme (system, light, dark, black); article
+layout, swipe right and left (read, star or nothing), text size and serif;
+offline downloads (off, light, full) and Wi-Fi-only; push (automatic,
+UnifiedPush, off: off unregisters with the server) with the method in use,
+a test notification and Android's notification settings; account and sign
+out; version.
 
 ### Large screens and input
 
@@ -161,11 +176,12 @@ hover states, mouse/trackpad scrolling.
   worker sends them in batches (`PATCH /api/v1/entries`) when online. They
   are idempotent, so retries are safe. A sync never overwrites a change still
   in the outbox.
-- **Offline downloads** (user setting):
+- **Offline downloads** (user setting), after each sync:
   - *Off* — text only; images load when shown.
-  - *Light* (default) — thumbnails of unread articles.
-  - *Full* — thumbnails and article images of unread articles.
-  Option: only on unmetered networks (default on for *Full*).
+  - *Light* (default) — list images of the 200 newest unread articles, and
+    site icons.
+  - *Full* — also the images inside the 100 newest unread articles.
+  Option: only on unmetered networks.
 - Local retention: read, unstarred articles older than 14 days are removed.
 - **When it runs** (until push, M5): at start and sign-in, on pull to
   refresh, 1.5 s after a tap (outbox only, so quick taps are one request),
@@ -221,7 +237,7 @@ One account per install for now, but everything is keyed by account:
   endpoint) the app registers with `PUT /push`. Re-registering is
   idempotent; the server keeps one device per signed-in app (OAuth grant)
   and drops it with the grant, so signing out only unregisters locally.
-- Method, chosen automatically (a setting comes with M6): FCM if the build
+- Method, chosen automatically unless set in the settings: FCM if the build
   has Firebase and the server advertises the same project → else
   UnifiedPush if a distributor is installed → else the periodic sync.
 - **FCM**: a P-256 key pair in the Android Keystore (`PURPOSE_AGREE_KEY`,
@@ -264,7 +280,7 @@ One account per install for now, but everything is keyed by account:
 8. **Play Store** — store listing and the release track.
 9. **Matrix bot** (server side).
 
-Done so far: 1–5 (4: native reader, pager, text settings, in-app audio
+Done so far: 1–6 (4: native reader, pager, text settings, in-app audio
 through the server's media proxy). Live updates came with 4; image-themed
 cards, the gallery layout and per-feed layouts after it. Not yet in 3: the medium-width sources drawer (one pane
 until the window is expanded) and per-account image caches (one cache for

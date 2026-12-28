@@ -6,6 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -17,6 +20,8 @@ import pt.aguiarvieira.vigilum.R
 import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.account.Session
 import pt.aguiarvieira.vigilum.account.SessionState
+import pt.aguiarvieira.vigilum.data.PushChoice
+import pt.aguiarvieira.vigilum.data.SettingsRepository
 import pt.aguiarvieira.vigilum.data.sync.SyncScheduler
 import pt.aguiarvieira.vigilum.net.Discovery
 import pt.aguiarvieira.vigilum.net.VigilumApi
@@ -47,6 +52,7 @@ class PushManager(
     private val notifications: ArticleNotifications,
     private val scheduler: SyncScheduler,
     private val json: Json,
+    private val settings: SettingsRepository,
     private val scope: CoroutineScope,
 ) {
     private val _mode = MutableStateFlow(PushMode.None)
@@ -55,12 +61,12 @@ class PushManager(
     fun start() {
         notifications.ensureChannels()
         scope.launch {
-            session.state.collectLatest { s ->
+            combine(session.state, settings.settings.map { it.push }.distinctUntilChanged(), ::Pair).collectLatest { (s, choice) ->
                 when (s) {
-                    is SessionState.SignedIn -> register(s.account)
+                    is SessionState.SignedIn -> if (choice == PushChoice.Off) turnOff(s.account) else register(s.account, choice)
                     is SessionState.SignedOut -> {
                         _mode.value = PushMode.None
-                        withContext(Dispatchers.Main) { runCatching { UnifiedPush.unregister(context) } }
+                        unregisterUnifiedPush()
                     }
                     SessionState.Loading -> Unit
                 }
@@ -68,13 +74,29 @@ class PushManager(
         }
     }
 
-    private suspend fun register(account: Account) = withContext(Dispatchers.IO) {
+    /** Whether this build can use FCM at all. */
+    val fcmAvailable: Boolean get() = fcm.projectId != null
+
+    /** Whether a UnifiedPush distributor is installed. */
+    fun unifiedPushAvailable(): Boolean = UnifiedPush.getDistributors(context).isNotEmpty()
+
+    private suspend fun unregisterUnifiedPush() = withContext(Dispatchers.Main) { runCatching { UnifiedPush.unregister(context) } }
+
+    private suspend fun turnOff(account: Account) {
+        _mode.value = PushMode.None
+        unregisterUnifiedPush()
+        withContext(Dispatchers.IO) { runCatching { api.unregisterPush(account.apiBase) } }
+    }
+
+    private suspend fun register(account: Account, choice: PushChoice = currentChoice()) = withContext(Dispatchers.IO) {
+        if (choice == PushChoice.Off) return@withContext
         val info = runCatching { discovery.discover(account.serverUrl) }.getOrNull() ?: return@withContext
         val project = fcm.projectId
-        if (project != null && info.fcmProjectId == project) {
+        if (choice == PushChoice.Automatic && project != null && info.fcmProjectId == project) {
             val token = runCatching { fcm.token() }.getOrNull()
             if (token != null && runCatching { api.registerPush(account.apiBase, KIND_FCM, token, keys.publicKey(), keys.authSecret()) }.isSuccess) {
                 _mode.value = PushMode.Fcm
+                unregisterUnifiedPush()
                 return@withContext
             }
         }
@@ -130,17 +152,26 @@ class PushManager(
                 notifications.show(acc, payload)
             }
             PushPayload.SYNC -> scheduler.scheduleNow()
-            PushPayload.TEST -> notifications.showTest()
+            PushPayload.TEST -> notifications.showTest(
+                when (_mode.value) {
+                    PushMode.Fcm -> context.getString(R.string.push_mode_fcm)
+                    PushMode.UnifiedPush -> context.getString(R.string.push_mode_unifiedpush)
+                    PushMode.None -> null
+                },
+            )
         }
     }
 
     /** Asks the server for a test push; the error text if it could not. */
     suspend fun test(): Result<PushMode> = withContext(Dispatchers.IO) {
         val acc = account() ?: return@withContext Result.failure(IllegalStateException("signed out"))
+        if (currentChoice() == PushChoice.Off) return@withContext Result.success(PushMode.None)
         if (_mode.value == PushMode.None) register(acc)
         if (_mode.value == PushMode.None) return@withContext Result.success(PushMode.None)
         runCatching { api.testPush(acc.apiBase) }.map { _mode.value }
     }
+
+    private suspend fun currentChoice(): PushChoice = settings.settings.first().push
 
     /** The account, once the session has loaded (the app may have just started for a push). */
     private suspend fun account(): Account? =

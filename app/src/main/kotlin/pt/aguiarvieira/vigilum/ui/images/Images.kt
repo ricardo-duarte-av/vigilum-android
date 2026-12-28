@@ -54,11 +54,12 @@ fun buildImageLoader(context: Context, client: OkHttpClient): ImageLoader = Imag
     .build()
 
 class CoilImagePrefetcher(private val context: Context, private val loader: ImageLoader) : ImagePrefetcher {
-    override suspend fun prefetch(account: Account, images: List<String>, layout: ListLayout, icons: List<String>) =
+    override suspend fun prefetch(account: Account, images: List<String>, layout: ListLayout, icons: List<String>, bodyImages: List<String>) =
         withContext(Dispatchers.IO) {
-            val width = if (layout == ListLayout.Cards) ImageWidth.CARD else ImageWidth.THUMB
+            val width = if (layout == ListLayout.List) ImageWidth.THUMB else ImageWidth.CARD
             val urls = icons.mapNotNull { imageUrl(account, it, ImageWidth.ICON) } +
-                images.mapNotNull { imageUrl(account, it, width) }
+                images.mapNotNull { imageUrl(account, it, width) } +
+                bodyImages.mapNotNull { imageUrl(account, it, ImageWidth.CARD) }
             // To the disk cache only; a few at a time.
             urls.chunked(4).forEach { batch ->
                 coroutineScope {

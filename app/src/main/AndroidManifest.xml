@@ -72,6 +72,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${oauthScheme}" />
             </intent-filter>
+            <!-- "Share to Vigilum" from a browser: subscribe to the shared address. -->
+            <intent-filter android:label="@string/share_subscribe">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!-- WorkManager is set up by VigilumApp (Hilt workers). -->

@@ -32,11 +32,28 @@ enum class Downloads {
     Full,
 }
 
+/** What a swipe on an article does. */
+enum class SwipeAction { None, Read, Star }
+
+/** Light or dark, following the system by default; Black is dark on pure black (OLED). */
+enum class ThemeMode { System, Light, Dark, Black }
+
+/** How push is chosen: Automatic prefers FCM where the build and server allow. */
+enum class PushChoice { Automatic, UnifiedPush, Off }
+
 data class AppSettings(
     val layout: ListLayout = ListLayout.List,
     val unreadOnly: Boolean = true,
     val downloads: Downloads = Downloads.Light,
+    /** Downloads ahead of time only on unmetered networks. */
+    val downloadsUnmeteredOnly: Boolean = false,
     val reader: ReaderSettings = ReaderSettings(),
+    val theme: ThemeMode = ThemeMode.System,
+    /** Swiping an article to the right (start to end). */
+    val swipeRight: SwipeAction = SwipeAction.Read,
+    /** Swiping an article to the left. */
+    val swipeLeft: SwipeAction = SwipeAction.Star,
+    val push: PushChoice = PushChoice.Automatic,
 )
 
 /** How articles are typeset. */
@@ -58,10 +75,15 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             layout = p[LAYOUT]?.let { runCatching { ListLayout.valueOf(it) }.getOrNull() } ?: ListLayout.List,
             unreadOnly = p[UNREAD_ONLY] ?: true,
             downloads = p[DOWNLOADS]?.let { runCatching { Downloads.valueOf(it) }.getOrNull() } ?: Downloads.Light,
+            downloadsUnmeteredOnly = p[UNMETERED_ONLY] ?: false,
             reader = ReaderSettings(
                 textScale = (p[TEXT_SCALE] ?: 1f).coerceIn(ReaderSettings.MIN_SCALE, ReaderSettings.MAX_SCALE),
                 serif = p[SERIF] ?: false,
             ),
+            theme = enumOr(p[THEME], ThemeMode.System),
+            swipeRight = enumOr(p[SWIPE_RIGHT], SwipeAction.Read),
+            swipeLeft = enumOr(p[SWIPE_LEFT], SwipeAction.Star),
+            push = enumOr(p[PUSH], PushChoice.Automatic),
         )
     }.distinctUntilChanged()
 
@@ -75,6 +97,13 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         return first
     }
     suspend fun setDownloads(downloads: Downloads) = store.edit { it[DOWNLOADS] = downloads.name }
+    suspend fun setDownloadsUnmeteredOnly(only: Boolean) = store.edit { it[UNMETERED_ONLY] = only }
+    suspend fun setTheme(theme: ThemeMode) = store.edit { it[THEME] = theme.name }
+    suspend fun setSwipe(right: SwipeAction, left: SwipeAction) = store.edit {
+        it[SWIPE_RIGHT] = right.name
+        it[SWIPE_LEFT] = left.name
+    }
+    suspend fun setPush(push: PushChoice) = store.edit { it[PUSH] = push.name }
     suspend fun setReader(reader: ReaderSettings) = store.edit {
         it[TEXT_SCALE] = reader.textScale.coerceIn(ReaderSettings.MIN_SCALE, ReaderSettings.MAX_SCALE)
         it[SERIF] = reader.serif
@@ -87,5 +116,13 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val DOWNLOADS = stringPreferencesKey("downloads")
         val TEXT_SCALE = floatPreferencesKey("reader_text_scale")
         val SERIF = booleanPreferencesKey("reader_serif")
+        val UNMETERED_ONLY = booleanPreferencesKey("downloads_unmetered_only")
+        val THEME = stringPreferencesKey("theme")
+        val SWIPE_RIGHT = stringPreferencesKey("swipe_right")
+        val SWIPE_LEFT = stringPreferencesKey("swipe_left")
+        val PUSH = stringPreferencesKey("push")
+
+        inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
+            name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
     }
 }

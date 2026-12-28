@@ -30,6 +30,8 @@ import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.push.ArticleNotifications
 import pt.aguiarvieira.vigilum.ui.articles.ArticlesScreen
+import pt.aguiarvieira.vigilum.ui.feeds.FeedsScreen
+import pt.aguiarvieira.vigilum.ui.settings.SettingsScreen
 import pt.aguiarvieira.vigilum.ui.reader.ReaderScreen
 import pt.aguiarvieira.vigilum.ui.sources.SourcesScreen
 
@@ -40,6 +42,20 @@ sealed interface Route : NavKey {
     @Serializable data class Articles(val source: Source) : Route
     /** [source]: the list it was opened from, which the reader pages through. */
     @Serializable data class Reader(val entryId: Long, val source: Source? = null) : Route
+    /** [addUrl]: an address shared to the app, to subscribe to. */
+    @Serializable data class Feeds(val addUrl: String? = null) : Route
+    @Serializable data object Settings : Route
+}
+
+/** A full-screen page over the sources (feeds, settings). */
+internal fun MutableList<NavKey>.openPage(route: Route) {
+    if (lastOrNull() == route) return
+    if (route is Route.Feeds && lastOrNull() is Route.Settings) {
+        add(route)
+        return
+    }
+    while (size > 1) removeAt(lastIndex)
+    add(route)
 }
 
 /** The back stack is always Sources, then optionally Articles, then optionally Reader. */
@@ -68,6 +84,12 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
     // The article the reader's pager is on, which the list highlights.
     var shownEntry by rememberSaveable { mutableStateOf<Long?>(null) }
     val currentEntry = if (reader == null) null else shownEntry ?: reader.entryId
+    LaunchedEffect(Unit) {
+        Incoming.addFeed.filterNotNull().collect { url ->
+            backStack.openPage(Route.Feeds(url))
+            Incoming.addFeed.value = null
+        }
+    }
     // An article tapped in a notification: its feed, then the article.
     LaunchedEffect(Unit) {
         ArticleNotifications.openRequests.filterNotNull().collect { open ->
@@ -93,6 +115,18 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
                     selected = if (panes > 1) currentSource else null,
                     onOpen = { backStack.openSource(it) },
                     onSignOut = onSignOut,
+                    onFeeds = { backStack.openPage(Route.Feeds()) },
+                    onSettings = { backStack.openPage(Route.Settings) },
+                )
+            }
+            entry<Route.Feeds> { route ->
+                FeedsScreen(account = account, addUrl = route.addUrl, onBack = { backStack.removeLastOrNull() })
+            }
+            entry<Route.Settings> {
+                SettingsScreen(
+                    account = account,
+                    onBack = { backStack.removeLastOrNull() },
+                    onManageFeeds = { backStack.openPage(Route.Feeds()) },
                 )
             }
             entry<Route.Articles>(metadata = ListDetailSceneStrategy.detailPane()) { route ->

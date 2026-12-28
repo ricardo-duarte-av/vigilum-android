@@ -1,6 +1,7 @@
 package pt.aguiarvieira.vigilum.di
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Build
 import android.provider.Settings
 import androidx.datastore.core.DataStore
@@ -40,6 +41,7 @@ import pt.aguiarvieira.vigilum.data.sync.SyncCoordinator
 import pt.aguiarvieira.vigilum.data.sync.LiveUpdates
 import pt.aguiarvieira.vigilum.media.AudioPlayer
 import pt.aguiarvieira.vigilum.data.sync.SyncEngine
+import pt.aguiarvieira.vigilum.data.FeedsRepository
 import pt.aguiarvieira.vigilum.data.sync.SyncScheduler
 import pt.aguiarvieira.vigilum.data.sync.WorkManagerSyncScheduler
 import pt.aguiarvieira.vigilum.push.ArticleNotifications
@@ -192,6 +194,10 @@ object AppModule {
         @ApplicationScope scope: CoroutineScope,
     ) = SyncCoordinator(
         session, databases, engine, scheduler, settings, CoilImagePrefetcher(context, loader), scope,
+        unmetered = {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            !cm.isActiveNetworkMetered
+        },
     )
 
     @Provides @Singleton
@@ -211,8 +217,12 @@ object AppModule {
         notifications: ArticleNotifications,
         scheduler: SyncScheduler,
         json: Json,
+        settings: SettingsRepository,
         @ApplicationScope scope: CoroutineScope,
-    ) = PushManager(context, session, discovery, api, keys, fcm, notifications, scheduler, json, scope)
+    ) = PushManager(context, session, discovery, api, keys, fcm, notifications, scheduler, json, settings, scope)
+
+    @Provides @Singleton
+    fun feedsRepository(session: Session, api: VigilumApi, coordinator: SyncCoordinator) = FeedsRepository(session, api, coordinator)
 
     @Provides @Singleton
     fun currentAccount(session: Session, @ApplicationScope scope: CoroutineScope) = CurrentAccount(

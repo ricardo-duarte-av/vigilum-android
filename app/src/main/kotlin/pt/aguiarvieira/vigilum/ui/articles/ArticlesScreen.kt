@@ -77,6 +77,7 @@ import pt.aguiarvieira.vigilum.R
 import java.time.LocalDate
 import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.ListLayout
+import pt.aguiarvieira.vigilum.data.SwipeAction
 import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
@@ -236,6 +237,8 @@ fun ArticlesContent(
                     ) { item ->
                         SwipeActions(
                             item = item,
+                            right = state.swipeRight,
+                            left = state.swipeLeft,
                             onToggleRead = { actions.toggleRead(item) },
                             onToggleStar = { actions.toggleStar(item) },
                             modifier = Modifier.animateItem().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -329,10 +332,12 @@ private fun Action(label: String, icon: Int, enabled: Boolean = true, highlighte
     }
 }
 
-/** Swipe right: read/unread. Swipe left: star. The row always springs back. */
+/** Swipes do what the settings say (by default right: read/unread, left: star). The row always springs back. */
 @Composable
 private fun SwipeActions(
     item: EntryListItem,
+    right: SwipeAction,
+    left: SwipeAction,
     onToggleRead: () -> Unit,
     onToggleStar: () -> Unit,
     modifier: Modifier = Modifier,
@@ -341,17 +346,32 @@ private fun SwipeActions(
     val state = rememberSwipeToDismissBoxState()
     val read by rememberUpdatedState(onToggleRead)
     val star by rememberUpdatedState(onToggleStar)
+    fun perform(action: SwipeAction) = when (action) {
+        SwipeAction.Read -> read()
+        SwipeAction.Star -> star()
+        SwipeAction.None -> Unit
+    }
     LaunchedEffect(state.currentValue) {
         when (state.currentValue) {
-            SwipeToDismissBoxValue.StartToEnd -> { read(); state.reset() }
-            SwipeToDismissBoxValue.EndToStart -> { star(); state.reset() }
+            SwipeToDismissBoxValue.StartToEnd -> { perform(right); state.reset() }
+            SwipeToDismissBoxValue.EndToStart -> { perform(left); state.reset() }
             SwipeToDismissBoxValue.Settled -> Unit
         }
+    }
+    @Composable
+    fun look(action: SwipeAction): Pair<Color, Int?> = when (action) {
+        SwipeAction.Read -> MaterialTheme.colorScheme.primaryContainer to
+            if (item.read) R.drawable.ic_mark_unread else R.drawable.ic_mark_read
+        SwipeAction.Star -> MaterialTheme.colorScheme.tertiaryContainer to
+            if (item.starred) R.drawable.ic_star_border else R.drawable.ic_star
+        SwipeAction.None -> Color.Transparent to null
     }
     val readLabel = stringResource(if (item.read) R.string.mark_unread else R.string.mark_read)
     val starLabel = stringResource(if (item.starred) R.string.unstar else R.string.star)
     SwipeToDismissBox(
         state = state,
+        enableDismissFromStartToEnd = right != SwipeAction.None,
+        enableDismissFromEndToStart = left != SwipeAction.None,
         modifier = modifier.semantics {
             customActions = listOf(
                 CustomAccessibilityAction(readLabel) { onToggleRead(); true },
@@ -361,16 +381,8 @@ private fun SwipeActions(
         backgroundContent = {
             val direction = state.dismissDirection
             val (color, icon, align) = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> Triple(
-                    MaterialTheme.colorScheme.primaryContainer,
-                    if (item.read) R.drawable.ic_mark_unread else R.drawable.ic_mark_read,
-                    Alignment.CenterStart,
-                )
-                SwipeToDismissBoxValue.EndToStart -> Triple(
-                    MaterialTheme.colorScheme.tertiaryContainer,
-                    if (item.starred) R.drawable.ic_star_border else R.drawable.ic_star,
-                    Alignment.CenterEnd,
-                )
+                SwipeToDismissBoxValue.StartToEnd -> look(right).let { Triple(it.first, it.second, Alignment.CenterStart) }
+                SwipeToDismissBoxValue.EndToStart -> look(left).let { Triple(it.first, it.second, Alignment.CenterEnd) }
                 SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, null, Alignment.Center)
             }
             Box(
