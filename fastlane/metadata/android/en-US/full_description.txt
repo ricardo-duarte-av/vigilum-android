@@ -1,0 +1,25 @@
+Vigilum is the Android app for Vigilum, a self-hosted RSS and Atom reader. Sign in to your own Vigilum server and read your feeds natively, online or offline.
+
+<b>Private by design</b>
+• The app talks only to your Vigilum server. Images, audio and video come through it, so the sites you follow never see your phone.
+• No ads, no analytics, no tracking.
+• Links open in your browser only when you choose.
+
+<b>Made for reading</b>
+• A native reader with text size and serif options; no web views.
+• Lists, cards or a gallery, chosen per feed; colors taken from each article's image.
+• Swipe to mark read or star, with haptic feedback.
+• Page through articles; tablets show feeds, list and article side by side.
+• Podcasts and videos play in the app, in the background too.
+
+<b>Always up to date</b>
+• Live updates while the app is open.
+• Push notifications for new articles, end-to-end encrypted: through Firebase Cloud Messaging or your own UnifiedPush distributor.
+• Offline reading: articles and their images are downloaded ahead (configurable, Wi-Fi only if you like).
+
+<b>Your feeds, your way</b>
+• Add feeds by address or by sharing a page from your browser; Vigilum finds the feed.
+• Folders, custom titles and per-feed notifications.
+• OPML import and export.
+
+You need a Vigilum server: see https://github.com/ricardo-duarte-av/vigilum-web to run your own.

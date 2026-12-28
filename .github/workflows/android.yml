@@ -102,6 +102,27 @@ jobs:
           path: dist/
           retention-days: 14
 
+      # The Play Store gets an app bundle (AAB) of the play flavor, signed with
+      # the upload key (the release key); Google re-signs it for devices.
+      - name: Build Play bundle
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: vigilum
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew --stacktrace -Pvigilum.versionName="$VERSION" -Pvigilum.versionCode="$VERSION_CODE" bundlePlayRelease
+          mkdir play
+          cp app/build/outputs/bundle/playRelease/*.aab "play/vigilum-$VERSION.aab"
+          cp app/build/outputs/mapping/playRelease/mapping.txt play/mapping.txt
+
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: play-bundle-${{ env.VERSION }}
+          path: play/
+          retention-days: 90
+
   # Pushes to main publish the "nightly" pre-release (replaced each time);
   # v* tags publish a versioned release. Pull requests publish nothing.
   # (Commit with [skip ci] in the message to push without building.)
@@ -117,6 +138,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: vigilum-*
           merge-multiple: true
 
       - name: Release notes
@@ -158,4 +180,57 @@ jobs:
           gh release create "$TAG" dist/*.apk dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
             --title "Vigilum $TAG" --notes-file notes.md --generate-notes $flags
 
-      # Play Store upload (v* tags) comes here once Play is configured.
+  # v* tags go to Google Play when a service account is configured
+  # (secret PLAY_SERVICE_ACCOUNT_JSON). Track and status come from the
+  # repository variables PLAY_TRACK (default internal) and PLAY_STATUS
+  # (default completed; "draft" while the app is not yet published).
+  # The first bundle of a new app must be uploaded by hand in Play Console.
+  play:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - name: Play configured?
+        run: |
+          if [ -z "$PLAY_JSON" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set: the bundle is only kept as a workflow artifact"
+          fi
+
+      - uses: actions/checkout@v7
+        if: env.PLAY_JSON != ''
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        if: env.PLAY_JSON != ''
+        with:
+          path: play
+          pattern: play-bundle-*
+          merge-multiple: true
+
+      # "What's new": the tag's message (git tag -a), else a generic line.
+      - name: Release notes for Play
+        if: env.PLAY_JSON != ''
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir whatsnew
+          notes="$(git for-each-ref "refs/tags/$TAG" --format='%(contents)' | sed '/^-----BEGIN PGP/,$d')"
+          [ -n "$notes" ] || notes="Fixes and improvements."
+          printf '%s' "$notes" | head -c 500 > whatsnew/whatsnew-en-US
+          cat whatsnew/whatsnew-en-US
+
+      - name: Upload to Google Play
+        if: env.PLAY_JSON != ''
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: pt.aguiarvieira.vigilum
+          releaseFiles: play/*.aab
+          mappingFile: play/mapping.txt
+          releaseName: ${{ github.ref_name }}
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_STATUS || 'completed' }}
+          whatsNewDirectory: whatsnew
