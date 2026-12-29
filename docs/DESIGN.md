@@ -140,7 +140,10 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
 
 - Horizontal pager across the list it was opened from (unread only if the
   list was); an article is marked read when the pager settles on it.
-- Floating toolbar: star, keep unread, share, *Open in browser* (Custom Tab).
+- Floating toolbar: star, keep unread, share, *Open in browser*.
+- Links go first to an app that claims them (a site's own app, via
+  `FLAG_ACTIVITY_REQUIRE_NON_BROWSER`); otherwise to a Custom Tab or the
+  default browser, per the *Open links in* setting.
 - Typography settings: text size and serif/sans (line width is capped at
   720 dp on tablets; the theme setting comes with the settings screen).
 - **Native rendering.** The server already sanitizes the HTML and rewrites

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pt.aguiarvieira.vigilum.data.ReaderRepository
+import pt.aguiarvieira.vigilum.data.LinkOpening
 import pt.aguiarvieira.vigilum.data.ReaderSettings
 import pt.aguiarvieira.vigilum.data.SettingsRepository
 import pt.aguiarvieira.vigilum.data.Source
@@ -83,6 +84,10 @@ class ReaderViewModel @AssistedInject constructor(
 
     val readerSettings: StateFlow<ReaderSettings> = settings.settings.map { it.reader }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderSettings())
+
+    /** Where links open when no app claims them. */
+    val links: StateFlow<LinkOpening> = settings.settings.map { it.links }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LinkOpening.InApp)
 
     private val pages = HashMap<Long, StateFlow<PageState>>()
 

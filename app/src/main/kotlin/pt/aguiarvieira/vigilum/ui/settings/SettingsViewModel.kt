@@ -18,6 +18,7 @@ import pt.aguiarvieira.vigilum.R
 import pt.aguiarvieira.vigilum.account.Session
 import pt.aguiarvieira.vigilum.data.AppSettings
 import pt.aguiarvieira.vigilum.data.Downloads
+import pt.aguiarvieira.vigilum.data.LinkOpening
 import pt.aguiarvieira.vigilum.data.ListLayout
 import pt.aguiarvieira.vigilum.data.PushChoice
 import pt.aguiarvieira.vigilum.data.ReaderSettings
@@ -62,6 +63,7 @@ class SettingsViewModel @Inject constructor(
     fun setDownloads(downloads: Downloads) = edit { setDownloads(downloads) }
     fun setUnmeteredOnly(only: Boolean) = edit { setDownloadsUnmeteredOnly(only) }
     fun setPush(choice: PushChoice) = edit { setPush(choice) }
+    fun setLinks(links: LinkOpening) = edit { setLinks(links) }
 
     fun signOut() {
         viewModelScope.launch { session.signOut() }

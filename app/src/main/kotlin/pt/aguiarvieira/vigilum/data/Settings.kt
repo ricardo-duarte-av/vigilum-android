@@ -41,6 +41,9 @@ enum class ThemeMode { System, Light, Dark, Black }
 /** How push is chosen: Automatic prefers FCM where the build and server allow. */
 enum class PushChoice { Automatic, UnifiedPush, Off }
 
+/** Where links to other sites open when no app claims them. */
+enum class LinkOpening { InApp, Browser }
+
 data class AppSettings(
     val layout: ListLayout = ListLayout.List,
     val unreadOnly: Boolean = true,
@@ -54,6 +57,7 @@ data class AppSettings(
     /** Swiping an article to the left. */
     val swipeLeft: SwipeAction = SwipeAction.Star,
     val push: PushChoice = PushChoice.Automatic,
+    val links: LinkOpening = LinkOpening.InApp,
 )
 
 /** How articles are typeset. */
@@ -84,6 +88,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             swipeRight = enumOr(p[SWIPE_RIGHT], SwipeAction.Read),
             swipeLeft = enumOr(p[SWIPE_LEFT], SwipeAction.Star),
             push = enumOr(p[PUSH], PushChoice.Automatic),
+            links = enumOr(p[LINKS], LinkOpening.InApp),
         )
     }.distinctUntilChanged()
 
@@ -104,6 +109,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         it[SWIPE_LEFT] = left.name
     }
     suspend fun setPush(push: PushChoice) = store.edit { it[PUSH] = push.name }
+    suspend fun setLinks(links: LinkOpening) = store.edit { it[LINKS] = links.name }
     suspend fun setReader(reader: ReaderSettings) = store.edit {
         it[TEXT_SCALE] = reader.textScale.coerceIn(ReaderSettings.MIN_SCALE, ReaderSettings.MAX_SCALE)
         it[SERIF] = reader.serif
@@ -121,6 +127,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val SWIPE_RIGHT = stringPreferencesKey("swipe_right")
         val SWIPE_LEFT = stringPreferencesKey("swipe_left")
         val PUSH = stringPreferencesKey("push")
+        val LINKS = stringPreferencesKey("links")
 
         inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
             name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default

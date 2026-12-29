@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import pt.aguiarvieira.vigilum.R
 import pt.aguiarvieira.vigilum.account.Account
+import pt.aguiarvieira.vigilum.data.LinkOpening
 import pt.aguiarvieira.vigilum.data.ReaderSettings
 import pt.aguiarvieira.vigilum.data.Source
 import pt.aguiarvieira.vigilum.data.db.EntryEntity
@@ -92,7 +93,7 @@ fun ReaderScreen(
     val readerSettings by viewModel.readerSettings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
-    val open: (String) -> Unit = { openExternal(context, it) }
+    val open: (String) -> Unit = { openExternal(context, it, inApp = viewModel.links.value == LinkOpening.InApp) }
 
     // Opened from a gallery tile: the whole screen grows out of the tile and
     // shrinks back into the one of the article shown when closing.

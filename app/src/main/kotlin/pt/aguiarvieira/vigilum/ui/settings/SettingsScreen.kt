@@ -46,6 +46,7 @@ import pt.aguiarvieira.vigilum.BuildConfig
 import pt.aguiarvieira.vigilum.R
 import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.Downloads
+import pt.aguiarvieira.vigilum.data.LinkOpening
 import pt.aguiarvieira.vigilum.data.ListLayout
 import pt.aguiarvieira.vigilum.data.PushChoice
 import pt.aguiarvieira.vigilum.data.ReaderSettings
@@ -121,6 +122,14 @@ fun SettingsScreen(
                 )
             }
             Toggle(stringResource(R.string.serif_text), null, s.reader.serif) { viewModel.setReader(s.reader.copy(serif = it)) }
+            Choice(
+                R.string.open_links_in, s.links,
+                listOf(
+                    LinkOpening.InApp to stringResource(R.string.links_in_app),
+                    LinkOpening.Browser to stringResource(R.string.links_browser),
+                ),
+                viewModel::setLinks,
+            )
 
             Section(R.string.settings_offline)
             Choice(
