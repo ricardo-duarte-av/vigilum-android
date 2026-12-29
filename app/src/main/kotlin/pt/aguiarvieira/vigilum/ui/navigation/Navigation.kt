@@ -53,6 +53,7 @@ import pt.aguiarvieira.vigilum.ui.common.Expanding
 import pt.aguiarvieira.vigilum.ui.common.LocalEntryAnimationScope
 import pt.aguiarvieira.vigilum.ui.common.LocalSharedTransitionScope
 import pt.aguiarvieira.vigilum.ui.feeds.FeedsScreen
+import pt.aguiarvieira.vigilum.ui.settings.MatrixScreen
 import pt.aguiarvieira.vigilum.ui.settings.SettingsScreen
 import pt.aguiarvieira.vigilum.ui.reader.ReaderScreen
 import pt.aguiarvieira.vigilum.ui.sources.SourcesScreen
@@ -67,12 +68,13 @@ sealed interface Route : NavKey {
     /** [addUrl]: an address shared to the app, to subscribe to. */
     @Serializable data class Feeds(val addUrl: String? = null) : Route
     @Serializable data object Settings : Route
+    @Serializable data object Matrix : Route
 }
 
 /** A full-screen page over the sources (feeds, settings). */
 internal fun MutableList<NavKey>.openPage(route: Route) {
     if (lastOrNull() == route) return
-    if (route is Route.Feeds && lastOrNull() is Route.Settings) {
+    if ((route is Route.Feeds || route is Route.Matrix) && lastOrNull() is Route.Settings) {
         add(route)
         return
     }
@@ -201,8 +203,12 @@ fun VigilumNavigation(account: Account, onSignOut: () -> Unit) {
                                 account = account,
                                 onBack = { backStack.removeLastOrNull() },
                                 onManageFeeds = { backStack.openPage(Route.Feeds()) },
+                                onMatrix = { backStack.openPage(Route.Matrix) },
                             )
                         }
+                    }
+                    entry<Route.Matrix> {
+                        Animated { MatrixScreen(onBack = { backStack.removeLastOrNull() }) }
                     }
                     entry<Route.Articles>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
                         Animated {

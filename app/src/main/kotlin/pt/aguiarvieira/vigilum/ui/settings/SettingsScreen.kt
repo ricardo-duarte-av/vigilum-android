@@ -60,6 +60,7 @@ fun SettingsScreen(
     account: Account,
     onBack: () -> Unit,
     onManageFeeds: () -> Unit,
+    onMatrix: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -184,6 +185,10 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
             Action(stringResource(R.string.manage_feeds), onClick = onManageFeeds)
+            Column(Modifier.fillMaxWidth().clickable(onClick = onMatrix).padding(horizontal = 24.dp, vertical = 12.dp)) {
+                Text(stringResource(R.string.matrix_settings), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.matrix_settings_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Action(stringResource(R.string.sign_out)) { confirmSignOut = true }
 
             Section(R.string.settings_about)

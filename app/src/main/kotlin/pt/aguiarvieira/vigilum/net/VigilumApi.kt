@@ -111,6 +111,48 @@ private data class MarkAllBody(
     @SerialName("up_to") val upTo: Long = 0,
 )
 
+/** The Matrix bot as the user sees it: linked accounts and the rooms that get articles. */
+@Serializable
+data class ApiMatrix(
+    val enabled: Boolean = false,
+    @SerialName("bot_id") val botId: String = "",
+    val links: List<String> = emptyList(),
+    val rooms: List<ApiMatrixRoom> = emptyList(),
+)
+
+@Serializable
+data class ApiMatrixRoom(
+    @SerialName("room_id") val roomId: String,
+    val name: String = "",
+    @SerialName("matrix_user") val matrixUser: String = "",
+    val paused: Boolean = false,
+    val quiet: Boolean = false,
+    val reactions: Boolean = false,
+    /** One digest when more than this many arrive at once; 0 always, -1 never. */
+    @SerialName("digest_over") val digestOver: Int = 15,
+    /** Only these feeds and folders (both empty: all feeds). */
+    @SerialName("feed_ids") val feedIds: List<Long> = emptyList(),
+    @SerialName("folder_ids") val folderIds: List<Long> = emptyList(),
+    @SerialName("muted_feed_ids") val mutedFeedIds: List<Long> = emptyList(),
+) {
+    val limited: Boolean get() = feedIds.isNotEmpty() || folderIds.isNotEmpty()
+}
+
+/** The bot's state, for admins. */
+@Serializable
+data class ApiMatrixStatus(
+    @SerialName("user_id") val userId: String = "",
+    val homeserver: String = "",
+    @SerialName("device_id") val deviceId: String = "",
+    val running: Boolean = false,
+    @SerialName("last_error") val lastError: String = "",
+    @SerialName("last_error_at") val lastErrorAt: Long = 0,
+    val users: Int = 0,
+    val links: Int = 0,
+    val rooms: Int = 0,
+    val posts: Int = 0,
+)
+
 @Serializable
 private data class ApiErrorBody(val error: String = "", val message: String = "")
 
@@ -241,6 +283,37 @@ class VigilumApi(private val client: OkHttpClient, private val json: Json) {
 
     @Serializable
     private data class ViewPatch(@SerialName("view_app") val viewApp: String)
+
+    suspend fun matrix(apiBase: String): ApiMatrix = get(apiBase, "/matrix", null)
+
+    /** Sets all of a room's settings (only its own fields of [room] are sent). */
+    suspend fun updateMatrixRoom(apiBase: String, room: ApiMatrixRoom) =
+        send(apiBase, "/matrix/rooms/" + segment(room.roomId), "PUT", json.encodeToString(MatrixRoomBody.serializer(), MatrixRoomBody(
+            room.paused, room.quiet, room.reactions, room.digestOver, room.feedIds, room.folderIds, room.mutedFeedIds,
+        )))
+
+    /** The bot stops posting to the room and leaves it. */
+    suspend fun removeMatrixRoom(apiBase: String, roomId: String) = send(apiBase, "/matrix/rooms/" + segment(roomId), "DELETE", null)
+
+    suspend fun unlinkMatrix(apiBase: String, matrixUser: String) = send(apiBase, "/matrix/links/" + segment(matrixUser), "DELETE", null)
+
+    /** The bot's state; 403 for people who aren't admins, 404 when the server runs no bot. */
+    suspend fun matrixStatus(apiBase: String): ApiMatrixStatus = get(apiBase, "/admin/matrix", null)
+
+    @Serializable
+    private data class MatrixRoomBody(
+        val paused: Boolean,
+        val quiet: Boolean,
+        val reactions: Boolean,
+        @SerialName("digest_over") val digestOver: Int,
+        @SerialName("feed_ids") val feedIds: List<Long>,
+        @SerialName("folder_ids") val folderIds: List<Long>,
+        @SerialName("muted_feed_ids") val mutedFeedIds: List<Long>,
+    )
+
+    /** [value] as one encoded path segment (Matrix IDs hold ! @ : and maybe more). */
+    private fun segment(value: String): String =
+        "http://x/".toHttpUrl().newBuilder().addPathSegment(value).build().encodedPath.removePrefix("/")
 
     private suspend fun send(apiBase: String, path: String, method: String, body: String?) = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(apiBase + path).method(method, body?.toRequestBody(JSON)).build()

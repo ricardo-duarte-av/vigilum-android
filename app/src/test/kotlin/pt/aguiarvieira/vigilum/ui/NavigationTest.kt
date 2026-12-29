@@ -44,6 +44,10 @@ class NavigationTest {
         assertThat(stack).containsExactly(Route.Sources, Route.Settings, Route.Feeds()).inOrder()
         stack.openPage(Route.Feeds())
         assertThat(stack).hasSize(3)
+        // So does Matrix.
+        stack.removeAt(stack.lastIndex)
+        stack.openPage(Route.Matrix)
+        assertThat(stack).containsExactly(Route.Sources, Route.Settings, Route.Matrix).inOrder()
         // A shared address opens the feeds page from anywhere.
         stack.openSource(Source.All)
         stack.openPage(Route.Feeds("https://example.com"))

@@ -76,4 +76,36 @@ class VigilumApiTest {
         server.enqueue(jsonResponse("<opml version=\"2.0\"/>"))
         assertThat(String(api.exportOpml(base))).isEqualTo("<opml version=\"2.0\"/>")
     }
+
+    @Test
+    fun matrixRoomsAreReadAndSetWithEncodedIds() = runTest {
+        server.enqueue(jsonResponse("""{"enabled":true,"bot_id":"@bot:example.org","links":["@me:example.org"],
+            "rooms":[{"room_id":"!dm:example.org","name":"Direct chat","matrix_user":"@me:example.org","digest_over":15,
+            "feed_ids":[],"folder_ids":[2],"muted_feed_ids":[9],"quiet":true}]}"""))
+        val m = api.matrix(base)
+        val room = m.rooms.single()
+        assertThat(room.quiet).isTrue()
+        assertThat(room.limited).isTrue()
+        assertThat(room.mutedFeedIds).containsExactly(9L)
+        server.takeRequest()
+
+        server.enqueue(jsonResponse("", code = 204))
+        api.updateMatrixRoom(base, room.copy(paused = true, digestOver = -1))
+        val sent = server.takeRequest()
+        assertThat(sent.method).isEqualTo("PUT")
+        assertThat(sent.url.encodedPath).isEqualTo("/api/v1/matrix/rooms/!dm:example.org")
+        assertThat(sent.body?.utf8()).isEqualTo(
+            """{"paused":true,"quiet":true,"reactions":false,"digest_over":-1,"feed_ids":[],"folder_ids":[2],"muted_feed_ids":[9]}""",
+        )
+
+        server.enqueue(jsonResponse("", code = 204))
+        api.unlinkMatrix(base, "@me/odd:example.org")
+        val unlink = server.takeRequest()
+        assertThat(unlink.method).isEqualTo("DELETE")
+        assertThat(unlink.url.encodedPath).isEqualTo("/api/v1/matrix/links/@me%2Fodd:example.org")
+
+        server.enqueue(jsonResponse("""{"error":"forbidden","message":"only admins can see this"}""", code = 403))
+        val e = runCatching { api.matrixStatus(base) }.exceptionOrNull()
+        assertThat((e as ApiException).status).isEqualTo(403)
+    }
 }
