@@ -161,7 +161,8 @@ jobs:
 
   # Pushes to main publish the "nightly" pre-release (replaced each time);
   # v* tags publish a versioned release. Pull requests publish nothing.
-  # (Commit with [skip ci] in the message to push without building.)
+  # (Commit with [skip ci] in the message to push without building; it
+  # counts anywhere in the message, and a tag on that commit is skipped too.)
   release:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
