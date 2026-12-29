@@ -44,7 +44,9 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update store screenshots [skip ci]"
+          # No [skip ci]: a tag on this commit would skip its release too.
+          # Pushes with the workflow's own token start no runs anyway.
+          git commit -m "Update store screenshots"
           # If main moved on meanwhile, that push's own run records them.
           git push origin HEAD:main || echo "::warning::main moved on; not pushed"
 
@@ -204,7 +206,7 @@ jobs:
             if [ -s whatsnew.md ]; then cat whatsnew.md; echo; fi
             if [ -n "$prev" ]; then echo "### Changes since $prev"; else echo "### Changes"; fi
             echo
-            git log --no-merges --format='- %s (%h)' "$range" | grep -v '\[skip ci\]' | head -100
+            git log --no-merges --format='- %s (%h)' "$range" | grep -v -e '\[skip ci\]' -e '^- Update store screenshots (' | head -100
             if [ -n "$prev" ]; then
               echo; echo "**Full diff:** https://github.com/$GITHUB_REPOSITORY/compare/$prev...$head"
             fi
@@ -293,7 +295,7 @@ jobs:
           notes="$(git for-each-ref "refs/tags/$TAG" --format='%(contents)' | sed '/^-----BEGIN PGP/,$d')"
           if [ -z "$notes" ]; then
             prev="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)"
-            notes="$(git log --no-merges --format='• %s' "${prev:+$prev..}$TAG" | head -8)"
+            notes="$(git log --no-merges --format='• %s' "${prev:+$prev..}$TAG" | grep -v -e '\[skip ci\]' -e '^• Update store screenshots$' | head -8)"
           fi
           [ -n "$notes" ] || notes="Fixes and improvements."
           # 500 characters (not bytes), cut at a line end where possible.
