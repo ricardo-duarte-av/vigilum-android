@@ -275,6 +275,6 @@ jobs:
           releaseFiles: play/*.aab
           mappingFile: play/mapping.txt
           releaseName: ${{ github.ref_name }}
-          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          tracks: ${{ vars.PLAY_TRACK || 'internal' }}
           status: ${{ vars.PLAY_STATUS || 'completed' }}
           whatsNewDirectory: whatsnew
