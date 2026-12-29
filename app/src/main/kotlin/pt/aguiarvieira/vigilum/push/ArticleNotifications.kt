@@ -81,7 +81,22 @@ class ArticleNotifications(private val context: Context, private val images: Ima
             .setContentText(text).setContentIntent(openAppIntent()).build())
     }
 
-    fun cancel(entryId: Long) = manager.cancel(tag(entryId), ID)
+    fun cancel(entryId: Long) = dismiss(listOf(entryId))
+
+    /**
+     * Removes the notifications of articles read (here or elsewhere), and the
+     * group summary once no article notification is left.
+     */
+    fun dismiss(entryIds: Collection<Long>) {
+        if (entryIds.isEmpty()) return
+        val gone = entryIds.map(::tag).toSet()
+        gone.forEach { manager.cancel(it, ID) }
+        // (Cancelling is asynchronous: the ones just cancelled may still be listed.)
+        val active = context.getSystemService(NotificationManager::class.java).activeNotifications
+        if (active.none { it.tag?.startsWith(ENTRY_TAG_PREFIX) == true && it.tag !in gone }) {
+            manager.cancel(SUMMARY_TAG, ID)
+        }
+    }
 
     private fun notify(tag: String, n: android.app.Notification) {
         try {
@@ -133,7 +148,8 @@ class ArticleNotifications(private val context: Context, private val images: Ima
         private const val ID = 1
         private const val SUMMARY_TAG = "summary"
         private const val TEST_TAG = "test"
-        private fun tag(entryId: Long) = "entry:$entryId"
+        private const val ENTRY_TAG_PREFIX = "entry:"
+        private fun tag(entryId: Long) = "$ENTRY_TAG_PREFIX$entryId"
 
         /** Articles to open, from notification taps; the navigation takes them. */
         val openRequests = MutableStateFlow<OpenRequest?>(null)

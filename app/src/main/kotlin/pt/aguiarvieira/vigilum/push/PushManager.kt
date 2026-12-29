@@ -152,6 +152,10 @@ class PushManager(
                 scheduler.scheduleNow()
                 notifications.show(acc, payload)
             }
+            PushPayload.DISMISS -> {
+                notifications.dismiss(payload.ids)
+                scheduler.scheduleNow()
+            }
             PushPayload.SYNC -> scheduler.scheduleNow()
             PushPayload.TEST -> notifications.showTest(
                 when (_mode.value) {

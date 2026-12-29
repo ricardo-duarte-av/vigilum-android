@@ -9,6 +9,8 @@ data class PushPayload(
     val type: String,
     val total: Int = 0,
     val entries: List<Entry> = emptyList(),
+    /** For [DISMISS]: articles read elsewhere, whose notifications go. */
+    val ids: List<Long> = emptyList(),
 ) {
     @Serializable
     data class Entry(
@@ -25,6 +27,7 @@ data class PushPayload(
 
     companion object {
         const val ENTRIES = "entries"
+        const val DISMISS = "dismiss"
         const val SYNC = "sync"
         const val TEST = "test"
     }
