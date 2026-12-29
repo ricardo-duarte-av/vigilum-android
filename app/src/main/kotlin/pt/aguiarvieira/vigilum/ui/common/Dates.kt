@@ -3,10 +3,14 @@ package pt.aguiarvieira.vigilum.ui.common
 import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.compose.runtime.staticCompositionLocalOf
 import pt.aguiarvieira.vigilum.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+
+/** The current time for "5 min. ago" labels; fixed in screenshots. */
+val LocalNow = staticCompositionLocalOf<() -> Long> { System::currentTimeMillis }
 
 /** The day an article belongs to, in the device's time zone. */
 fun dayOf(ms: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()

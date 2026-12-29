@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +59,7 @@ import pt.aguiarvieira.vigilum.data.db.EntryListItem
 import pt.aguiarvieira.vigilum.data.sync.SyncStatus
 import pt.aguiarvieira.vigilum.ui.common.EmptyState
 import pt.aguiarvieira.vigilum.ui.common.FeedIcon
+import pt.aguiarvieira.vigilum.ui.common.LocalNow
 import pt.aguiarvieira.vigilum.ui.common.SharedKeys
 import pt.aguiarvieira.vigilum.ui.common.sharedHero
 import pt.aguiarvieira.vigilum.ui.common.rememberArticleScheme
@@ -249,7 +249,6 @@ private fun SourceCard(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val res = LocalResources.current
-    val context = LocalContext.current
     MaterialTheme(colorScheme = rememberArticleScheme(account, latest?.image.orEmpty(), latest?.icon ?: fallbackIcon)) {
         val c = MaterialTheme.colorScheme
         Card(
@@ -302,7 +301,7 @@ private fun SourceCard(
                         )
                         Text(
                             latest.feedTitle.takeIf { it != title }?.let { "$it · " }.orEmpty() +
-                                relativeTime(context, latest.publishedAt),
+                                relativeTime(latest.publishedAt, LocalNow.current()),
                             style = MaterialTheme.typography.labelSmall,
                             color = c.onSurfaceVariant,
                             maxLines = 1,
@@ -325,8 +324,8 @@ private fun SourceCard(
     }
 }
 
-private fun relativeTime(context: android.content.Context, at: Long): String =
-    DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+private fun relativeTime(at: Long, now: Long): String =
+    DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
         .toString()
 
 @Composable

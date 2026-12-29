@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,7 @@ import pt.aguiarvieira.vigilum.media.AudioPlayer
 import pt.aguiarvieira.vigilum.reader.ArticleParser
 import pt.aguiarvieira.vigilum.testing.testAccount
 import pt.aguiarvieira.vigilum.ui.articles.ArticleActions
+import pt.aguiarvieira.vigilum.ui.common.LocalNow
 import pt.aguiarvieira.vigilum.ui.articles.ArticlesContent
 import pt.aguiarvieira.vigilum.ui.articles.ArticlesUiState
 import pt.aguiarvieira.vigilum.ui.reader.ArticlePage
@@ -210,7 +212,9 @@ class StoreScreenshots {
     }
 
     private fun shot(name: String, dir: String = PHONE, content: @Composable () -> Unit) {
-        compose.setContent { MaterialTheme { content() } }
+        compose.setContent {
+            CompositionLocalProvider(LocalNow provides { at(12, 0) }) { MaterialTheme { content() } }
+        }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
