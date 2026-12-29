@@ -173,6 +173,7 @@
     <string name="swipe_right">Swipe right</string>
     <string name="swipe_left">Swipe left</string>
     <string name="swipe_none">Nothing</string>
+    <string name="close">Close</string>
     <string name="open_links_in">Open links in</string>
     <string name="links_in_app">In-app tab</string>
     <string name="links_browser">Default browser</string>

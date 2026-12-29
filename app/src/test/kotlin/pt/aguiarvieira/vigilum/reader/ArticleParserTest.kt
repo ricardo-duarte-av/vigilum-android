@@ -111,4 +111,17 @@ class ArticleParserTest {
         assertThat(parse("")).isEmpty()
         assertThat(parse("<p> </p><div>\n</div>")).isEmpty()
     }
+
+    @Test
+    fun thumbnailLinkingToItsFullImage() {
+        val html = """<p><a href="https://w.example/full/a.jpg" data-image="/img/s/full"><img src="/img/s/thumb?w=1280" alt="a"></a></p>""" +
+            """<p><a href="https://w.example/full/a.jpg" data-image="/img/s/full">Full image</a> · <a href="https://w.example/w/a">Page</a>""" +
+            """ <a href="https://w.example/b.jpg" data-image="https://evil.example/b.jpg">bad</a></p>"""
+        val image = parse(html).first() as Block.Image
+        assertThat(image.src).isEqualTo("/img/s/thumb?w=1280")
+        assertThat(image.link).isEqualTo("https://w.example/full/a.jpg")
+        assertThat(image.full).isEqualTo("/img/s/full")
+        // Only server paths count; the page link is no image.
+        assertThat(ArticleParser.imageLinks(html, "https://site.example/")).containsExactly("https://w.example/full/a.jpg", "/img/s/full")
+    }
 }

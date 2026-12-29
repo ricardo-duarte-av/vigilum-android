@@ -126,7 +126,7 @@ fun RichText.toAnnotated(typo: ArticleTypography, onLink: (String) -> Unit): Ann
 
 /** One block of an article. */
 @Composable
-fun ArticleBlock(block: Block, account: Account, typo: ArticleTypography, onLink: (String) -> Unit) {
+fun ArticleBlock(block: Block, account: Account, typo: ArticleTypography, onLink: (String) -> Unit, modifier: Modifier = Modifier) {
     when (block) {
         is Block.Paragraph -> Text(block.text.toAnnotated(typo, onLink), style = typo.body)
         is Block.Heading -> Text(
@@ -167,7 +167,7 @@ fun ArticleBlock(block: Block, account: Account, typo: ArticleTypography, onLink
                 modifier = Modifier.horizontalScroll(rememberScrollState()).padding(16.dp),
             )
         }
-        is Block.Image -> ArticleImage(block, account, typo, onLink)
+        is Block.Image -> ArticleImage(block, account, typo, onLink, modifier)
         Block.Rule -> HorizontalDivider(Modifier.padding(vertical = 8.dp))
         is Block.Table -> ArticleTable(block, typo, onLink)
         is Block.Media -> {
@@ -185,15 +185,16 @@ fun ArticleBlock(block: Block, account: Account, typo: ArticleTypography, onLink
 }
 
 @Composable
-private fun ArticleImage(block: Block.Image, account: Account, typo: ArticleTypography, onLink: (String) -> Unit) {
-    val url = imageUrl(account, block.src, ImageWidth.CARD) ?: return
-    val ratio = if ((block.width ?: 0) > 0 && (block.height ?: 0) > 0) block.width!!.toFloat() / block.height!! else null
+private fun ArticleImage(block: Block.Image, account: Account, typo: ArticleTypography, onLink: (String) -> Unit, modifier: Modifier = Modifier) {
+    // A thumbnail linking to its full size shows the full one (resized by the server).
+    val url = imageUrl(account, block.full ?: block.src, ImageWidth.CARD) ?: return
+    val ratio = if (block.full == null && (block.width ?: 0) > 0 && (block.height ?: 0) > 0) block.width!!.toFloat() / block.height!! else null
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AsyncImage(
             model = url,
             contentDescription = block.alt.ifEmpty { null },
             contentScale = ContentScale.Fit,
-            modifier = Modifier
+            modifier = modifier
                 .then(if (ratio != null) Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(0.3f, 4f)) else Modifier.fillMaxWidth().heightIn(min = 48.dp))
                 .clip(RoundedCornerShape(12.dp))
                 .then(if (block.link != null) Modifier.clickable { onLink(block.link) } else Modifier),

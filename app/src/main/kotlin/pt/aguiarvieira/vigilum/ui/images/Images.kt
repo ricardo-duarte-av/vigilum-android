@@ -22,6 +22,8 @@ object ImageWidth {
     const val ICON = 64
     const val THUMB = 320
     const val CARD = 960
+    /** The image as the site serves it, for the full-screen viewer. */
+    const val ORIGINAL = 0
 }
 
 /**
@@ -33,8 +35,10 @@ fun imageUrl(account: Account, path: String, width: Int): String? {
     if (path.isEmpty()) return null
     if (path.startsWith("data:image/")) return path
     if (!path.startsWith("/img/")) return null
+    val base = account.serverUrl.trimEnd('/') + path
+    if (width <= 0) return base
     val sep = if ('?' in path) '&' else '?'
-    return account.serverUrl.trimEnd('/') + path + sep + "w=" + width
+    return base + sep + "w=" + width
 }
 
 /** A media path (/media/…, proxied by the server) as a full URL; null for anything else. */

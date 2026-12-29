@@ -13,17 +13,10 @@ import androidx.core.net.toUri
  * default browser or any app that can.
  */
 fun openExternal(context: Context, url: String, inApp: Boolean = true) {
+    if (openInOtherApp(context, url)) return
     val uri = url.toUri()
     val web = uri.scheme == "http" || uri.scheme == "https"
     val view = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (web) {
-        try {
-            context.startActivity(Intent(view).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER))
-            return
-        } catch (_: ActivityNotFoundException) {
-            // No app claims it: a browser then.
-        }
-    }
     try {
         if (web && inApp) {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
@@ -33,6 +26,22 @@ fun openExternal(context: Context, url: String, inApp: Boolean = true) {
     } catch (_: ActivityNotFoundException) {
         // Nothing can open it; ignore.
     }
+}
+
+/**
+ * Opens [url] in an app registered for it that is not a browser, as Android
+ * would for any link (any scheme). False when none takes it.
+ */
+fun openInOtherApp(context: Context, url: String): Boolean = try {
+    context.startActivity(
+        Intent(Intent.ACTION_VIEW, url.toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER),
+    )
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
 
 /** The system share sheet for an article. */

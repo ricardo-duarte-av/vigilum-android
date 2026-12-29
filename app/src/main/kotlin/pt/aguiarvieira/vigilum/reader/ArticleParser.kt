@@ -17,6 +17,21 @@ object ArticleParser {
         return Walker(inlineOnly = false).apply { children(body) }.finish()
     }
 
+    /**
+     * Links to image files and the server's proxied copy of each (the
+     * server marks them with data-image), for showing such an image in the
+     * app when no other app takes the link.
+     */
+    fun imageLinks(html: String, baseUrl: String? = null): Map<String, String> {
+        if (!html.contains("data-image")) return emptyMap()
+        val body = Jsoup.parseBodyFragment(html, baseUrl.orEmpty()).body()
+        return body.select("a[data-image]").mapNotNull { a ->
+            val url = safeLink(a) ?: return@mapNotNull null
+            val image = serverImage(a.attr("data-image")) ?: return@mapNotNull null
+            url to image
+        }.toMap()
+    }
+
     /** The text of [e] as one RichText (headings, captions, table cells). */
     internal fun inline(e: Element): RichText = Walker(inlineOnly = true).apply { children(e) }.text()
 
@@ -38,11 +53,14 @@ private class Walker(private val inlineOnly: Boolean) {
     private val spans = mutableListOf<Span>()
 
     /** Styles and links still open; their start moves to 0 when a paragraph ends. */
-    private class Open(val style: TextStyle?, val link: String?, var start: Int)
+    private class Open(val style: TextStyle?, val link: String?, var start: Int, val image: String? = null)
     private val open = ArrayDeque<Open>()
 
     /** The innermost link: an image inside a link takes it. */
     private val currentLink: String? get() = open.lastOrNull { it.link != null }?.link
+
+    /** The proxied image the innermost link points at, when it is an image file. */
+    private val currentLinkImage: String? get() = open.lastOrNull { it.link != null }?.image
 
     fun finish(): List<Block> {
         flush()
@@ -77,7 +95,11 @@ private class Walker(private val inlineOnly: Boolean) {
             "mark" -> styled(e, TextStyle.Highlight)
             "a" -> {
                 val url = ArticleParser.safeLink(e)
-                if (url == null) children(e) else wrap(Open(null, url, buf.length)) { children(e) }
+                if (url == null) {
+                    children(e)
+                } else {
+                    wrap(Open(null, url, buf.length, ArticleParser.serverImage(e.attr("data-image")))) { children(e) }
+                }
             }
             "h1", "h2", "h3", "h4", "h5", "h6" -> block {
                 val text = ArticleParser.inline(e)
@@ -208,7 +230,7 @@ private class Walker(private val inlineOnly: Boolean) {
         if ((w != null && w <= 2) || (h != null && h <= 2)) return // tracking pixels
         if (inlineOnly) return
         flush()
-        blocks += Block.Image(src, e.attr("alt").trim(), caption, w, h, currentLink)
+        blocks += Block.Image(src, e.attr("alt").trim(), caption, w, h, currentLink, currentLinkImage)
     }
 
     private fun figure(e: Element) {

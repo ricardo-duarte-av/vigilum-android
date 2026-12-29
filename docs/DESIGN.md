@@ -144,6 +144,11 @@ entries are shown at once, so rotating or unfolding keeps the user's place.
 - Links go first to an app that claims them (a site's own app, via
   `FLAG_ACTIVITY_REQUIRE_NON_BROWSER`); otherwise to a Custom Tab or the
   default browser, per the *Open links in* setting.
+- An article that starts with an image shows it once, without the list
+  image above it. A thumbnail linking to its full-size image (the server
+  marks such links with `data-image`, the proxied original) shows the full
+  one; tapping it goes to an app registered for the link, else to the
+  full-screen image viewer (pinch or double-tap to zoom, drag to pan).
 - Typography settings: text size and serif/sans (line width is capped at
   720 dp on tablets; the theme setting comes with the settings screen).
 - **Native rendering.** The server already sanitizes the HTML and rewrites

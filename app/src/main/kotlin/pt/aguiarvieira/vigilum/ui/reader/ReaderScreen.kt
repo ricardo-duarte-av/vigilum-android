@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +56,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import pt.aguiarvieira.vigilum.R
+import pt.aguiarvieira.vigilum.reader.Block
 import pt.aguiarvieira.vigilum.account.Account
 import pt.aguiarvieira.vigilum.data.LinkOpening
 import pt.aguiarvieira.vigilum.data.ReaderSettings
@@ -67,6 +68,7 @@ import pt.aguiarvieira.vigilum.ui.common.FeedIcon
 import pt.aguiarvieira.vigilum.ui.common.dayLabel
 import pt.aguiarvieira.vigilum.ui.common.dayOf
 import pt.aguiarvieira.vigilum.ui.common.openExternal
+import pt.aguiarvieira.vigilum.ui.common.openInOtherApp
 import pt.aguiarvieira.vigilum.ui.common.shareLink
 import pt.aguiarvieira.vigilum.ui.common.timeLabel
 import pt.aguiarvieira.vigilum.ui.common.Expanding
@@ -94,6 +96,10 @@ fun ReaderScreen(
     val context = LocalContext.current
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val open: (String) -> Unit = { openExternal(context, it, inApp = viewModel.links.value == LinkOpening.InApp) }
+    // A link to an image file: an app registered for it first, as Android
+    // would; else the image in Vigilum's own viewer.
+    var viewing by rememberSaveable { mutableStateOf<String?>(null) }
+    val openImage: (String, String) -> Unit = { url, image -> if (!openInOtherApp(context, url)) viewing = image }
 
     // Opened from a gallery tile: the whole screen grows out of the tile and
     // shrinks back into the one of the article shown when closing.
@@ -147,7 +153,7 @@ fun ReaderScreen(
                     // Only the page shown moves to and from the list; its neighbours, composed
                     // ahead for paging, stay put.
                     val shared = index == pager.currentPage
-                    ArticlePage(account, state, readerSettings, viewModel.audio, open, shared)
+                    ArticlePage(account, state, readerSettings, viewModel.audio, open, openImage, shared)
                 }
             }
             entry?.let { e ->
@@ -166,6 +172,7 @@ fun ReaderScreen(
     if (settingsOpen) {
         ReaderSettingsSheet(readerSettings, viewModel::setReaderSettings, onDismiss = { settingsOpen = false })
     }
+    viewing?.let { ImageViewer(account, it, onDismiss = { viewing = null }) }
 }
 
 @Composable
@@ -208,7 +215,8 @@ private fun ArticlePage(
     state: PageState,
     settings: ReaderSettings,
     player: AudioPlayer,
-    onLink: (String) -> Unit,
+    onPageLink: (String) -> Unit,
+    onImageLink: (String, String) -> Unit,
     shared: Boolean,
 ) {
     when (state) {
@@ -217,6 +225,10 @@ private fun ArticlePage(
         is PageState.Ready -> {
             val e = state.entry
             val context = LocalContext.current
+            val onLink: (String) -> Unit = { url ->
+                val image = state.imageLinks[url]
+                if (image != null) onImageLink(url, image) else onPageLink(url)
+            }
             val typo = rememberArticleTypography(settings)
             val audio = remember(e.id, e.title, e.feedTitle, e.image, e.icon) {
                 ArticleAudio(
@@ -261,8 +273,13 @@ private fun ArticlePage(
                         if (state.showSummary) {
                             item(key = "summary") { Text(e.summary, style = typo.body) }
                         }
-                        items(state.blocks, contentType = { it::class }) { block ->
-                            ArticleBlock(block, account, typo, onLink)
+                        itemsIndexed(state.blocks, contentType = { _, it -> it::class }) { index, block ->
+                            // An article that starts with its image: that one moves to and from the list.
+                            val hero = index == 0 && !state.showHero && block is Block.Image
+                            ArticleBlock(
+                                block, account, typo, onLink,
+                                if (hero) Modifier.sharedHero(SharedKeys.entryImage(e.id), enabled = shared) else Modifier,
+                            )
                         }
                         if (e.url.isNotBlank()) {
                             item(key = "original") {

@@ -23,7 +23,11 @@ sealed interface Block {
     data class ListBlock(val ordered: Boolean, val start: Int, val items: List<List<Block>>) : Block
     data class Code(val text: String) : Block
 
-    /** [src] is a server image path (/img/…); [width]/[height] give its aspect ratio when known. */
+    /**
+     * [src] is a server image path (/img/…); [width]/[height] give its aspect
+     * ratio when known. [full]: the image [link] points at (a server path),
+     * when the image is a thumbnail linking to its full size.
+     */
     data class Image(
         val src: String,
         val alt: String,
@@ -31,6 +35,7 @@ sealed interface Block {
         val width: Int? = null,
         val height: Int? = null,
         val link: String? = null,
+        val full: String? = null,
     ) : Block
 
     data object Rule : Block

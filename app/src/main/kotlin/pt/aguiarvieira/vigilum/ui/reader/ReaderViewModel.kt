@@ -39,7 +39,14 @@ sealed interface PageState {
     data object Loading : PageState
     data object Missing : PageState
     /** [showSummary]: the article has no content of its own, only a summary (and maybe an episode). */
-    data class Ready(val entry: EntryEntity, val blocks: List<Block>, val showHero: Boolean, val showSummary: Boolean) : PageState
+    /** [imageLinks]: links to image files, and the server's copy of each, for [ImageViewer]. */
+    data class Ready(
+        val entry: EntryEntity,
+        val blocks: List<Block>,
+        val showHero: Boolean,
+        val showSummary: Boolean,
+        val imageLinks: Map<String, String> = emptyMap(),
+    ) : PageState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -95,9 +102,9 @@ class ReaderViewModel @AssistedInject constructor(
     fun page(id: Long): StateFlow<PageState> = pages.getOrPut(id) {
         val entry = repository.entry(id)
         val blocks = entry.map { it?.content to it?.url }.distinctUntilChanged()
-            .map { (content, url) -> ArticleParser.parse(content.orEmpty(), url) }
+            .map { (content, url) -> ArticleParser.parse(content.orEmpty(), url) to ArticleParser.imageLinks(content.orEmpty(), url) }
             .flowOn(Dispatchers.Default)
-        combine(entry, blocks) { e, b -> if (e == null) PageState.Missing else ready(e, b) }
+        combine(entry, blocks) { e, (b, links) -> if (e == null) PageState.Missing else ready(e, b, links) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PageState.Loading)
     }
 
@@ -130,12 +137,14 @@ class ReaderViewModel @AssistedInject constructor(
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
 
-        fun ready(e: EntryEntity, parsed: List<Block>): PageState.Ready {
+        fun ready(e: EntryEntity, parsed: List<Block>, imageLinks: Map<String, String> = emptyMap()): PageState.Ready {
             val blocks = parsed + enclosures(e, parsed)
-            // Show the list image on top unless the article starts with it.
+            // Show the list image on top unless the article starts with an
+            // image (often the same one, maybe at another size) or has it.
             val first = blocks.firstOrNull { it is Block.Image } as? Block.Image
-            val showHero = e.image.isNotEmpty() && (first == null || first.src.substringBefore('?') != e.image.substringBefore('?'))
-            return PageState.Ready(e, blocks, showHero, showSummary = parsed.isEmpty() && e.summary.isNotBlank())
+            val showHero = e.image.isNotEmpty() && blocks.firstOrNull() !is Block.Image &&
+                (first == null || first.src.substringBefore('?') != e.image.substringBefore('?'))
+            return PageState.Ready(e, blocks, showHero, showSummary = parsed.isEmpty() && e.summary.isNotBlank(), imageLinks)
         }
 
         /** Podcast and video enclosures not already in the article. */
