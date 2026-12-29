@@ -8,6 +8,11 @@ only when you open an article in the browser.
 
 Android 12 or newer. Design: [docs/DESIGN.md](docs/DESIGN.md).
 
+<p><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_sources.png" width="19%" alt="Feeds and folders"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_cards.png" width="19%" alt="Articles as cards"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_reader.png" width="19%" alt="Reading an article"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_gallery.png" width="19%" alt="Gallery, dark theme"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5_list.png" width="19%" alt="List, black theme"></p>
+
+The screenshots (and the Play Store's) are drawn by CI from the app's own
+screens with made-up feeds: `StoreScreenshots` in the unit tests.
+
 ## Downloads
 
 [GitHub releases](https://github.com/ricardo-duarte-av/vigilum-android/releases):

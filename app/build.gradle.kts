@@ -107,6 +107,10 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // -Pscreenshots writes the store pictures (StoreScreenshots).
+            it.systemProperty("roborazzi.test.record", providers.gradleProperty("screenshots").isPresent.toString())
+        }
     }
 
     packaging {
@@ -213,5 +217,8 @@ dependencies {
     testImplementation(libs.androidx.room.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.coil.test)
     debugImplementation(libs.compose.ui.test.manifest)
 }

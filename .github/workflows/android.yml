@@ -14,6 +14,40 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # The store listing's pictures, drawn by StoreScreenshots from the app's
+  # own screens: recorded on pushes to main and committed when they change.
+  screenshots:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Record
+        run: ./gradlew --stacktrace testFossDebugUnitTest --tests '*StoreScreenshots*' -Pscreenshots
+
+      - name: Commit changes
+        run: |
+          git add fastlane/metadata/android/en-US/images
+          if git diff --cached --quiet; then
+            echo "Screenshots unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update store screenshots [skip ci]"
+          # If main moved on meanwhile, that push's own run records them.
+          git push origin HEAD:main || echo "::warning::main moved on; not pushed"
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45

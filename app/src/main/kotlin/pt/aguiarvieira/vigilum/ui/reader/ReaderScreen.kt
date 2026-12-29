@@ -176,7 +176,7 @@ fun ReaderScreen(
 }
 
 @Composable
-private fun ReaderToolbar(
+internal fun ReaderToolbar(
     entry: EntryEntity,
     onStar: () -> Unit,
     onRead: () -> Unit,
@@ -210,7 +210,7 @@ private fun ReaderToolbar(
 }
 
 @Composable
-private fun ArticlePage(
+internal fun ArticlePage(
     account: Account,
     state: PageState,
     settings: ReaderSettings,
