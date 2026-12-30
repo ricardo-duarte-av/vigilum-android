@@ -42,37 +42,60 @@ def arc_band(cx, cy, r, w):
             f"A{f(h)},{f(h)} 0 0,1 {f(cx)},{f(cy - ro)}Z")
 
 
-# Head and body in one shape, ear tufts at the top corners.
-SILHOUETTE = ("M35,26.5"
-              "Q38.5,31.5 46,32.6 Q54,33.6 62,32.6 Q69.5,31.5 73,26.5"
-              "Q75.6,32.5 76,39"
-              "C79,47 79.6,56 77.4,64"
-              "C74.4,75.5 65.6,83 54,83"
-              "C42.4,83 33.6,75.5 30.6,64"
-              "C28.4,56 29,47 32,39"
-              "Q32.4,32.5 35,26.5Z")
+# Head and body in one angular, shield-like shape: sharp ear tufts, a V brow
+# along the top of the head, straight flanks narrowing to a rounded point.
+SILHOUETTE = ("M35.5,26.5"
+              "L54,37.5"
+              "L72.5,26.5"
+              "L76.6,43"
+              "L77.2,58"
+              "C77.2,70 67.5,80.5 54,85"
+              "C40.5,80.5 30.8,70 30.8,58"
+              "L31.4,43Z")
 
-EYES = [(43.5, 47.5), (64.5, 47.5)]
-EYE_R, IRIS_R, PUPIL_R, GLINT_R = 9.6, 7.4, 3.9, 1.3
-PUPIL_DX, PUPIL_DY = 0.9, -0.6          # pupils look a little up and inward
-BEAK = ("M50.6,56.2Q50.2,55.2 51.3,55.2L56.7,55.2Q57.8,55.2 57.4,56.2"
-        "L54.8,61.2Q54,62.5 53.2,61.2Z")
+# Eyes sit under slanted lids that drop toward the beak: a stern stare.
+EYES = [(43.2, 51.2), (64.8, 51.2)]
+EYE_R, IRIS_R, PUPIL_R = 9.4, 7.3, 3.5
+LID_SLOPE = 0.2           # lid line falls this much per unit toward the centre
+LID_RISE = 4.6            # lid height above the eye centre, at the eye centre
+BEAK = ("M50.9,55.6L57.1,55.6L54.9,63.6Q54,65.8 53.1,63.6Z")
 
 # Chest feathers: the feed glyph (dot and two arcs).
-FEED_C = (48.6, 77.4)
+FEED_C = (48.4, 78)
 FEED_DOT_R = 2.3
-FEED_ARCS = [(6.4, 2.6), (11.2, 2.6)]
+FEED_ARCS = [(6.2, 2.5), (10.8, 2.5)]
+
+
+def lid(i, lift=0.0):
+    """Lid line of eye i as (slope, y at the eye centre)."""
+    cx, cy = EYES[i]
+    return (LID_SLOPE if i == 0 else -LID_SLOPE), cy - LID_RISE - lift
+
+
+def lidded(i, r, lift=0.0, centre=None):
+    """Disc of radius r cut by eye i's lid line (keeps the part below it)."""
+    import math
+    cx, cy = centre or EYES[i]
+    ex, _ = EYES[i]
+    m, yc = lid(i, lift)
+    b = yc - m * ex                       # y = m x + b
+    # Intersect y = m x + b with the circle.
+    A = 1 + m * m
+    B = 2 * (m * (b - cy) - cx)
+    C = cx * cx + (b - cy) ** 2 - r * r
+    disc = B * B - 4 * A * C
+    if disc <= 0:
+        return circle(cx, cy, r)
+    x1 = (-B - math.sqrt(disc)) / (2 * A)
+    x2 = (-B + math.sqrt(disc)) / (2 * A)
+    y1, y2 = m * x1 + b, m * x2 + b
+    large = 1 if cy > m * cx + b else 0    # centre below the lid: keep the big part
+    return (f"M{x1:.2f},{y1:.2f}A{f(r)},{f(r)} 0 {large},0 {x2:.2f},{y2:.2f}Z")
 
 
 def pupil(i):
     cx, cy = EYES[i]
-    dx = PUPIL_DX if i == 0 else -PUPIL_DX
-    return cx + dx, cy + PUPIL_DY
-
-
-def glint(i):
-    px, py = pupil(i)
-    return px - 1.4, py - 1.4
+    return cx + (0.5 if i == 0 else -0.5), cy + 0.6
 
 
 def feed_parts():
@@ -83,11 +106,10 @@ def feed_parts():
 def colour_layers():
     """(colour, pathData) from back to front."""
     layers = [(BODY, SILHOUETTE)]
-    for i, (cx, cy) in enumerate(EYES):
-        layers += [(INK, circle(cx, cy, EYE_R)),
-                   (AMBER, circle(cx, cy, IRIS_R)),
-                   (INK, circle(*pupil(i), PUPIL_R)),
-                   (BODY, circle(*glint(i), GLINT_R))]
+    for i in range(len(EYES)):
+        layers += [(INK, lidded(i, EYE_R, lift=1.6)),
+                   (AMBER, lidded(i, IRIS_R)),
+                   (INK, lidded(i, PUPIL_R, centre=pupil(i)))]
     layers.append((AMBER, BEAK))
     layers += [(INK, p) for p in feed_parts()]
     return layers
@@ -96,8 +118,8 @@ def colour_layers():
 def mono_path(chest=True):
     """One evenOdd path: body filled, eye discs cut out, pupils filled again."""
     parts = [SILHOUETTE]
-    for i, (cx, cy) in enumerate(EYES):
-        parts += [circle(cx, cy, EYE_R - 1.2), circle(*pupil(i), PUPIL_R)]
+    for i in range(len(EYES)):
+        parts += [lidded(i, EYE_R - 1.2, lift=0.6), lidded(i, PUPIL_R, centre=pupil(i))]
     parts.append(BEAK)
     if chest:
         parts += feed_parts()
@@ -148,11 +170,11 @@ def main():
     (DRAWABLE / "ic_launcher_monochrome.xml").write_text(vector(
         [("000000", mono_path(), True)],
         "Vigilum night owl, themed icon layer."))
-    # Owl spans about x 29-80, y 26-83: crop a 60 x 60 window around it.
+    # Owl spans about x 30-78, y 26-85: crop a 60 x 60 window around it.
     (DRAWABLE / "ic_notification.xml").write_text(vector(
         [("FFFFFF", mono_path(chest=False), True)],
         "The launcher owl, cropped to fill a status bar icon.",
-        size=24, viewport=60, group=(-24.5, -24.8)))
+        size=24, viewport=60, group=(-24, -25.8)))
     import sys
     if "--previews" in sys.argv:
         out = Path(sys.argv[sys.argv.index("--previews") + 1])
